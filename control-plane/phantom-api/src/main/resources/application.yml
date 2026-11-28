@@ -55,3 +55,13 @@ phantom:
     api-base-url: ${PHANTOM_GITHUB_API_BASE_URL:https://api.github.com}
     max-webhook-payload-bytes: ${PHANTOM_GITHUB_MAX_WEBHOOK_BYTES:1048576}
     token-skew-seconds: ${PHANTOM_GITHUB_TOKEN_SKEW_SECONDS:60}
+  pcp:
+    signing-key-id: ${PHANTOM_PCP_SIGNING_KEY_ID:phantom-cp-default}
+    signing-private-key-base64: ${PHANTOM_PCP_SIGNING_PRIVATE_KEY_BASE64:}
+    lease-duration: ${PHANTOM_PCP_LEASE_DURATION:5m}
+    manifest-ttl: ${PHANTOM_PCP_MANIFEST_TTL:15m}
+    heartbeat-degraded-threshold: ${PHANTOM_PCP_HEARTBEAT_DEGRADED:2m}
+    heartbeat-disconnected-threshold: ${PHANTOM_PCP_HEARTBEAT_DISCONNECTED:5m}
+    max-telemetry-batch-size: ${PHANTOM_PCP_MAX_TELEMETRY_BATCH:100}
+    max-results-payload-bytes: ${PHANTOM_PCP_MAX_RESULTS_BYTES:65536}
+    default-runner-image-digest: ${PHANTOM_PCP_DEFAULT_RUNNER_DIGEST:}
