@@ -10,16 +10,16 @@
 
 - **Backend, Connector, Checkout Helper & Runner Manager:** Java 21+ (compiled with `--release 21`), Spring Boot 3.4.5, Maven Wrapper 3.3.2
 - **Kubernetes Client:** Fabric8 Kubernetes Client `6.13.4` (+ `kubernetes-server-mock`)
-- **Persistence:** Spring Data JPA, Hibernate (`ddl-auto=validate`), Flyway (`V1`–`V4`), PostgreSQL 16
+- **Persistence:** Spring Data JPA, Hibernate (`ddl-auto=validate`), Flyway (`V1`–`V5`), PostgreSQL 16
 - **Frontend:** React 19, TypeScript 5.7, Vite 7, ESLint 9, Prettier 3
 
 ## 3. Repository Structure
 
 - `control-plane/phantom-api/` — Modular monolith Spring Boot API (`io.phantom:phantom-api`):
-  - `domain/{tenant,project,environment,github,job,connector}/`
+  - `domain/{tenant,project,environment,github,job,connector,topology}/`
   - `integrations/github/` — GitHub App JWT auth, webhook HMAC-SHA256 verification, `GitHubCheckRunSyncService` (queued/in_progress/completed Check Run loop)
   - `integrations/pcp/` — `PcpController` (9 PCP v1 endpoints + `/pcp/v1/jobs/{id}/checkout-token`), `ConnectorAuthenticationService`, `ControlPlaneManifestSigner`, `JobDispatchService`
-  - `src/main/resources/db/migration/` — `V1`–`V4__add_github_check_run_tracking.sql`
+  - `src/main/resources/db/migration/` — `V1`–`V5__create_digital_twin_tables.sql`
 - `execution/connector/` — 8-module Maven Java connector
 - `execution/checkout-helper/` — Independent Maven module (`io.phantom.execution:phantom-checkout-helper`, `TrustedCheckoutService`, `ScopedCheckoutCredential`, `ProcessBuilderGitExecutor`, `WorkspaceStager`, and `transfer/` with `WorkspaceArchivePackager`, `WorkspaceTransferRegistry`, `LocalWorkspaceTransferServer`, `WorkspaceInitClient`)
 - `execution/runner-manager/` — Independent Maven module (`io.phantom.execution:phantom-runner-manager`, Fabric8 K8s Job provisioner, `MavenSurefireResultParser`, `ResultSanitizer`, `JavaUnitTestProfileGuard`)
@@ -43,4 +43,5 @@
 ## 6. Milestone Status
 
 - **Milestones 1–7.4:** Platform Foundation, PostgreSQL Persistence, Secure Java Connector, Isolated Execution + RBAC, GitHub App Integration, PCP v1 Dispatch, Java Testing Engine + Check Run Loop, Private Execution Hardening, Isolated Workspace Handoff, Private Workspace Transfer & Security Audit — **Complete**
-- **Next Milestone:** Milestone 8 — Digital Twin / Infrastructure Simulation & Reliability Intelligence.
+- **Milestone 8.1:** Digital Twin Infrastructure Domain Model, `V5` Flyway Migration, Tenant-Scoped Services & REST API — **Complete**
+- **Next Milestone:** Milestone 8.2 — Digital Twin Graph Analysis & Failure Propagation Engine.
