@@ -133,6 +133,9 @@ All runtime settings are externalized via environment variables (see `.env.examp
 | `PHANTOM_ENV` | `local` | Runtime environment label |
 | `SERVER_PORT` | `8080` | Control-plane HTTP port |
 | `PHANTOM_CORS_ALLOWED_ORIGINS` | `http://localhost:5173` | Allowed CORS origins for `/api/**` |
+| `PHANTOM_DB_URL` | `jdbc:postgresql://localhost:5432/phantom` | PostgreSQL JDBC URL for `phantom-api` |
+| `PHANTOM_DB_USERNAME` | `phantom` | Database username for `phantom-api` |
+| `PHANTOM_DB_PASSWORD` | `phantom_local_dev` | Database password for `phantom-api` |
 | `POSTGRES_DB` | `phantom` | Local PostgreSQL database name |
 | `POSTGRES_USER` | `phantom` | Local PostgreSQL username |
 | `POSTGRES_PASSWORD` | `phantom_local_dev` | Local PostgreSQL password |
@@ -141,17 +144,36 @@ All runtime settings are externalized via environment variables (see `.env.examp
 
 ---
 
+## Database & Migrations
+
+- **Schema Ownership:** Flyway owns all schema changes (`control-plane/phantom-api/src/main/resources/db/migration/`). Hibernate runs with `ddl-auto=validate` and never creates or alters tables.
+- **Initial Schema (`V1__create_initial_domain_tables.sql`):**
+  - `tenants` — Organization accounts (`id`, `name`, `slug`, `status`, timestamps).
+  - `projects` — Tenant-scoped software projects with unique `(tenant_id, slug)`.
+  - `execution_environments` — Project-scoped customer environments (`DEVELOPMENT`, `STAGING`, `PRODUCTION`) with a composite foreign key `(project_id, tenant_id)` referencing `projects(id, tenant_id)` to prevent cross-tenant references.
+- **Running Migrations:** Migrations execute automatically when `phantom-api` starts against a running PostgreSQL instance.
+- **Running Backend Tests:**
+  ```bash
+  # Windows (runs unit tests + Testcontainers PostgreSQL tests when Docker is running)
+  .\mvnw.cmd test
+  ```
+
+---
+
 ## Current Implementation Status
 
-- **Milestone 1 (Platform Foundation):** Complete / In Progress
+- **Milestone 1 (Platform Foundation):** Complete
   - Maven monorepo and `control-plane/phantom-api` Spring Boot 3.4.x service with `GET /api/v1/health` and Actuator health integration.
   - React + TypeScript + Vite minimal dark-mode shell in `frontend/`.
   - Docker Compose configuration for local PostgreSQL.
   - Initial architecture overview, ADRs, and engineering context handoff (`docs/PROJECT_CONTEXT.md`).
+- **Milestone 2 (PostgreSQL Persistence Foundation):** Complete (Testcontainers integration suite requires Docker daemon)
+  - Spring Data JPA, PostgreSQL JDBC driver, Flyway migrations (`V1__create_initial_domain_tables.sql`), and Hibernate `ddl-auto=validate`.
+  - Initial domain model (`Tenant`, `Project`, `ExecutionEnvironment`), repositories, and transactional `DomainProvisioningService`.
+  - Actuator liveness/readiness probe separation (`db` included in readiness).
 
 ## Planned Development Milestones
 
-- **Milestone 2:** PostgreSQL persistence foundation, Flyway migrations, and initial control-plane domain model.
 - **Milestone 3:** Customer-side Java connector protocol, registration, and outbound heartbeat channel.
 - **Milestone 4:** Isolated private execution runner, policy enforcement, and Kafka event transport.
 - **Milestone 5:** OpenTelemetry, Prometheus/Grafana observability, and reliability intelligence scoring.

@@ -1,5 +1,7 @@
 package io.phantom.controlplane.health;
 
+import org.springframework.boot.actuate.health.Status;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -21,6 +23,9 @@ public class HealthController {
 
     @GetMapping(value = "/health", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<HealthResponse> health() {
-        return ResponseEntity.ok(healthService.getHealth());
+        HealthResponse response = healthService.getHealth();
+        boolean healthy = Status.UP.getCode().equalsIgnoreCase(response.status());
+        HttpStatus httpStatus = healthy ? HttpStatus.OK : HttpStatus.SERVICE_UNAVAILABLE;
+        return ResponseEntity.status(httpStatus).body(response);
     }
 }
