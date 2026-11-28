@@ -101,9 +101,25 @@ public final class DiscoveryScheduler implements AutoCloseable {
                     Instant.now(clock),
                     observations.size(),
                     0,
-                    DiscoveryStatus.SUCCEEDED,
+                    DiscoveryStatus.COMPLETE,
                     observations,
                     "Completed " + context.mode() + " discovery for " + context.sourceType()
+            );
+        } catch (PartialDiscoveryException partial) {
+            List<NormalizedObservation> partialObs = partial.getPartialObservations();
+            if (!partialObs.isEmpty()) {
+                submitBatches(context, partialObs);
+            }
+            return new DiscoveryResult(
+                    context.discoveryId(),
+                    context.sourceType(),
+                    startedAt,
+                    Instant.now(clock),
+                    partialObs.size(),
+                    partial.getErrorCount(),
+                    DiscoveryStatus.PARTIAL,
+                    partialObs,
+                    partial.getMessage()
             );
         } catch (DiscoveryContext.DiscoveryCancelledException ex) {
             return failedResult(context, startedAt, DiscoveryStatus.CANCELLED, ex.getMessage());
@@ -186,6 +202,9 @@ public final class DiscoveryScheduler implements AutoCloseable {
                         "Discovery " + context.discoveryId() + " interrupted");
             } catch (ExecutionException ex) {
                 Throwable cause = ex.getCause();
+                if (cause instanceof PartialDiscoveryException partial) {
+                    throw partial;
+                }
                 if (cause instanceof DiscoveryContext.DiscoveryCancelledException cancelled) {
                     throw cancelled;
                 }

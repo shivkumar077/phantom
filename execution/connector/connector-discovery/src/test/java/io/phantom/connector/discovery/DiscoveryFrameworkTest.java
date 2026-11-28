@@ -121,7 +121,7 @@ class DiscoveryFrameworkTest {
             );
             DiscoveryResult result = scheduler.runDiscovery(context);
 
-            assertThat(result.status()).isEqualTo(DiscoveryStatus.SUCCEEDED);
+            assertThat(result.status()).isEqualTo(DiscoveryStatus.COMPLETE);
             assertThat(result.observationCount()).isEqualTo(3);
             assertThat(attempts.get()).isEqualTo(2);
             assertThat(sentBatches).hasSize(2);

@@ -1,5 +1,9 @@
 package io.phantom.connector.bootstrap;
 
+import io.phantom.connector.discovery.DiscoveryAdapterRegistry;
+import io.phantom.connector.discovery.DiscoveryScheduler;
+import io.phantom.connector.discovery.kubernetes.KubernetesDiscoveryAdapter;
+import io.phantom.connector.discovery.kubernetes.KubernetesDiscoveryConfig;
 import io.phantom.connector.identity.CredentialStore;
 import io.phantom.connector.identity.DevelopmentInMemoryCredentialStore;
 import io.phantom.connector.identity.LocalKeyPairGenerator;
@@ -21,6 +25,8 @@ import io.phantom.connector.security.TlsContextFactory;
 import io.phantom.connector.security.TrustedPublicKeyProvider;
 import io.phantom.connector.telemetry.HeartbeatPayloadBuilder;
 import io.phantom.connector.telemetry.HeartbeatScheduler;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -32,6 +38,8 @@ import java.util.List;
  */
 @Configuration
 public class ConnectorConfiguration {
+
+    private static final Logger log = LoggerFactory.getLogger(ConnectorConfiguration.class);
 
     @Bean
     Clock utcClock() {
@@ -130,5 +138,56 @@ public class ConnectorConfiguration {
             ConnectorProperties properties
     ) {
         return new HeartbeatScheduler(controlPlaneClient, properties.heartbeatInterval());
+    }
+
+    @Bean
+    KubernetesDiscoveryConfig kubernetesDiscoveryConfig(ConnectorProperties properties) {
+        ConnectorProperties.KubernetesDiscoveryProperties k8s = properties.kubernetesDiscovery();
+        KubernetesDiscoveryConfig cfg = new KubernetesDiscoveryConfig(
+                k8s.enabled(),
+                k8s.kubeconfigPath(),
+                k8s.namespaceAllowlist(),
+                k8s.discoveryTimeout(),
+                k8s.apiRequestTimeout(),
+                k8s.maxResources(),
+                k8s.batchSize(),
+                k8s.concurrencyLimit(),
+                k8s.maxRetries(),
+                k8s.initialBackoff(),
+                k8s.pageSize()
+        );
+        if (!cfg.enabled()) {
+            log.info("Kubernetes discovery is disabled (phantom.connector.kubernetes-discovery.enabled=false)");
+        } else {
+            log.info("Kubernetes discovery configured: {}", cfg);
+        }
+        return cfg;
+    }
+
+    @Bean
+    KubernetesDiscoveryAdapter kubernetesDiscoveryAdapter(KubernetesDiscoveryConfig config) {
+        return new KubernetesDiscoveryAdapter(config);
+    }
+
+    @Bean
+    DiscoveryAdapterRegistry discoveryAdapterRegistry(KubernetesDiscoveryAdapter kubernetesDiscoveryAdapter) {
+        return new DiscoveryAdapterRegistry(List.of(kubernetesDiscoveryAdapter));
+    }
+
+    @Bean(destroyMethod = "close")
+    DiscoveryScheduler discoveryScheduler(
+            DiscoveryAdapterRegistry registry,
+            ControlPlaneClient controlPlaneClient,
+            KubernetesDiscoveryConfig config,
+            Clock utcClock
+    ) {
+        return new DiscoveryScheduler(
+                registry,
+                controlPlaneClient,
+                config.maxRetries(),
+                config.initialBackoff(),
+                config.batchSize(),
+                utcClock
+        );
     }
 }

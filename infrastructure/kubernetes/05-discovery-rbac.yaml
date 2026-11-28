@@ -1,0 +1,62 @@
+# Least-privilege read-only RBAC for PHANTOM customer-side Kubernetes discovery.
+# Grants ONLY get and list on explicitly named topology/infrastructure resources.
+# Explicitly excludes secrets, configmaps, pods/exec, pods/attach, pods/portforward,
+# nodes/proxy, wildcards, and all write verbs.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: phantom-discovery
+  namespace: phantom-execution
+  labels:
+    app.kubernetes.io/name: phantom-discovery
+    app.kubernetes.io/part-of: phantom
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: phantom-discovery-readonly
+  labels:
+    app.kubernetes.io/name: phantom-discovery
+    app.kubernetes.io/part-of: phantom
+rules:
+  - apiGroups: [""]
+    resources:
+      - nodes
+      - namespaces
+      - pods
+      - services
+      - persistentvolumeclaims
+      - persistentvolumes
+    verbs: ["get", "list"]
+  - apiGroups: ["apps"]
+    resources:
+      - deployments
+      - statefulsets
+      - daemonsets
+      - replicasets
+    verbs: ["get", "list"]
+  - apiGroups: ["networking.k8s.io"]
+    resources:
+      - ingresses
+      - networkpolicies
+    verbs: ["get", "list"]
+  - apiGroups: ["storage.k8s.io"]
+    resources:
+      - storageclasses
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: phantom-discovery-readonly-binding
+  labels:
+    app.kubernetes.io/name: phantom-discovery
+    app.kubernetes.io/part-of: phantom
+subjects:
+  - kind: ServiceAccount
+    name: phantom-discovery
+    namespace: phantom-execution
+roleRef:
+  kind: ClusterRole
+  name: phantom-discovery-readonly
+  apiGroup: rbac.authorization.k8s.io

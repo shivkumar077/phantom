@@ -31,9 +31,9 @@ flowchart LR
 
 ## 3. Supported Source Contracts vs. Implemented Adapters
 
-| Source | Contract Status (`DiscoverySource`) | Live Adapter Status (M8.2.1) |
+| Source | Contract Status (`DiscoverySource`) | Live Adapter Status (M8.2.2) |
 | --- | --- | --- |
-| `KUBERNETES` | Defined | **Planned (M8.2.2)** |
+| `KUBERNETES` | Defined | **Implemented (`KubernetesDiscoveryAdapter`, Fabric8 6.13.4, read-only)** |
 | `AWS` | Defined | **Planned (Future)** |
 | `AZURE` | Defined | **Planned (Future)** |
 | `GCP` | Defined | **Planned (Future)** |

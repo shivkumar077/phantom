@@ -44,5 +44,5 @@
 
 - **Milestones 1–7.4:** Platform Foundation, PostgreSQL Persistence, Secure Java Connector, Isolated Execution + RBAC, GitHub App Integration, PCP v1 Dispatch, Java Testing Engine + Check Run Loop, Private Execution Hardening, Isolated Workspace Handoff, Private Workspace Transfer & Security Audit — **Complete**
 - **Milestone 8.1 & 8.1.1:** Digital Twin Infrastructure Domain Model, `V5`–`V6` Flyway Migrations, Fail-Closed mTLS Tenant/Environment Authorization, Snapshot Immutability Triggers & Pessimistic Locking — **Complete**
-- **Milestone 8.2.1:** Customer-Side Infrastructure Ingestion Framework (`connector-discovery`, `ObservationMetadataFilter`, `DiscoveryScheduler`, PCP `/pcp/v1/discovery/observations`, `V7` Flyway Migration) — **Complete**
-- **Next Milestone:** Milestone 8.2.2 — Kubernetes Read-Only Discovery Adapter.
+- **Milestone 8.2.1 & 8.2.2:** Customer-Side Infrastructure Ingestion Framework (`connector-discovery`, `ObservationMetadataFilter`, `DiscoveryScheduler`, PCP `/pcp/v1/discovery/observations`, `V7` Migration) & Read-Only Kubernetes Discovery Adapter (Fabric8 `6.13.4`, `05-discovery-rbac.yaml`) — **Complete**
+- **Next Milestone:** Milestone 8.2.3 — Observation-to-Topology Reconciliation / Graph Engine.

@@ -4,7 +4,7 @@ package io.phantom.connector.discovery;
  * Completion status of a discovery execution.
  */
 public enum DiscoveryStatus {
-    SUCCEEDED,
+    COMPLETE,
     PARTIAL,
     FAILED,
     CANCELLED,
