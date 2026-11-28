@@ -19,6 +19,7 @@ public record RunnerManagerProperties(
         String workspaceSizeLimit,
         String tmpSizeLimit,
         String runtimeClassName,
+        String trustedCheckoutImageDigest,
         Set<RunnerExecutionProfile> allowedProfiles,
         Set<String> allowedNetworkPolicyProfiles,
         Set<String> trustedRunnerImages
@@ -45,6 +46,9 @@ public record RunnerManagerProperties(
         if (tmpSizeLimit == null || tmpSizeLimit.isBlank()) {
             tmpSizeLimit = "128Mi";
         }
+        if (trustedCheckoutImageDigest == null || trustedCheckoutImageDigest.isBlank()) {
+            trustedCheckoutImageDigest = "ghcr.io/shivkumar077/phantom-checkout-helper@sha256:" + "0".repeat(64);
+        }
         if (allowedProfiles == null || allowedProfiles.isEmpty()) {
             allowedProfiles = Set.of(RunnerExecutionProfile.values());
         }
@@ -66,6 +70,7 @@ public record RunnerManagerProperties(
                 "512Mi",
                 "128Mi",
                 null,
+                "ghcr.io/shivkumar077/phantom-checkout-helper@sha256:" + "0".repeat(64),
                 Set.of(RunnerExecutionProfile.values()),
                 Set.of("ISOLATED", "RESTRICTED_EGRESS"),
                 Set.of()

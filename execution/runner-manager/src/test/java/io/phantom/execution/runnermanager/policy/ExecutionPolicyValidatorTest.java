@@ -30,7 +30,7 @@ class ExecutionPolicyValidatorTest {
     void rejectsUnsupportedExecutionProfile() {
         RunnerManagerProperties restricted = new RunnerManagerProperties(
                 "phantom-execution", 300, 4000, 8192, Duration.ofMinutes(30),
-                "512Mi", "128Mi", null,
+                "512Mi", "128Mi", null, null,
                 Set.of(RunnerExecutionProfile.JAVA_UNIT_TEST),
                 Set.of("ISOLATED"),
                 Set.of()
@@ -84,6 +84,8 @@ class ExecutionPolicyValidatorTest {
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 UUID.randomUUID(),
+                1,
+                "a".repeat(40),
                 profile,
                 image,
                 cpu,

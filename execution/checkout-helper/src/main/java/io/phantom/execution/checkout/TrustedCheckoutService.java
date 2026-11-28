@@ -3,12 +3,13 @@ package io.phantom.execution.checkout;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 
 /**
  * Trusted source checkout orchestrator. Clones, checks out exact commit SHA,
- * verifies HEAD SHA, stages clean workspace, and immediately discards credentials.
+ * verifies HEAD SHA, strips .git metadata before runner handoff, and immediately discards credentials.
  */
 public final class TrustedCheckoutService {
 
@@ -28,11 +29,16 @@ public final class TrustedCheckoutService {
 
     public Path checkout(CheckoutRequest request) throws IOException {
         validateRepositoryUrl(request.repositoryHttpsUrl());
-        Path jobWorkspace = workspaceStager.createJobWorkspace(request.workspaceRoot(), request.jobId());
+        Path jobWorkspace = workspaceStager.createAttemptWorkspace(
+                request.workspaceRoot(),
+                request.tenantId(),
+                request.jobId(),
+                request.attemptNumber()
+        );
 
         try (ScopedCheckoutCredential credential = credentialProvider.obtainForJob(
                 request.jobId(), request.repositoryHttpsUrl())) {
-            if (credential.isExpired(java.time.Instant.now())) {
+            if (credential.isExpired(Instant.now())) {
                 throw new SecurityException("Checkout credential is expired");
             }
 
@@ -75,6 +81,8 @@ public final class TrustedCheckoutService {
                         "HEAD SHA verification failed: expected " + request.commitSha() + ", got " + actualHead);
             }
 
+            // Remove .git metadata so remote URLs/git config never enter the untrusted runner
+            workspaceStager.cleanup(jobWorkspace.resolve(".git"));
             workspaceStager.verifySizeAndNoSymlinks(jobWorkspace, request.maxWorkspaceBytes());
             return jobWorkspace;
         } catch (RuntimeException | IOException ex) {

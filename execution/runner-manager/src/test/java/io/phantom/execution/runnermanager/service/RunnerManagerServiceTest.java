@@ -50,6 +50,8 @@ class RunnerManagerServiceTest {
                 jobId,
                 UUID.randomUUID(),
                 UUID.randomUUID(),
+                1,
+                "a".repeat(40),
                 RunnerExecutionProfile.JAVA_UNIT_TEST,
                 "ghcr.io/shivkumar077/phantom-java-runner@sha256:" + "a".repeat(64),
                 1000,

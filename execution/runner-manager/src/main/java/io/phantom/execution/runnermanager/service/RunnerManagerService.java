@@ -42,7 +42,7 @@ public final class RunnerManagerService {
      */
     public ExecutionRecord provision(ExecutionRequest request) {
         Objects.requireNonNull(request, "request must not be null");
-        String jobName = KubernetesJobSpecBuilder.jobNameFor(request.jobId());
+        String jobName = KubernetesJobSpecBuilder.jobNameFor(request.jobId(), request.attemptNumber());
 
         if (!lifecycleManager.registerIfNew(request.jobId(), jobName)) {
             return lifecycleManager.findRecord(request.jobId()).orElseThrow();

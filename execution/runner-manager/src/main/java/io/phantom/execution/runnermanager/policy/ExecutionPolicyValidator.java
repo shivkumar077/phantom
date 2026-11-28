@@ -27,6 +27,12 @@ public final class ExecutionPolicyValidator {
         if (request.jobId() == null || request.tenantId() == null || request.environmentId() == null) {
             throw new IllegalArgumentException("jobId, tenantId, and environmentId are required");
         }
+        if (request.attemptNumber() < 1) {
+            throw new IllegalArgumentException("attemptNumber must be >= 1");
+        }
+        if (request.commitSha() == null || !request.commitSha().matches("^[0-9a-f]{40}([0-9a-f]{24})?$")) {
+            throw new IllegalArgumentException("commitSha must be a full 40 or 64 char hex SHA");
+        }
         if (request.correlationId() == null || request.correlationId().isBlank()) {
             throw new IllegalArgumentException("correlationId is required");
         }

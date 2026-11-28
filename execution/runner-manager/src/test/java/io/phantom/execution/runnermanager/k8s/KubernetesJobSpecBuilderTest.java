@@ -3,6 +3,7 @@ package io.phantom.execution.runnermanager.k8s;
 import io.fabric8.kubernetes.api.model.Container;
 import io.fabric8.kubernetes.api.model.PodSpec;
 import io.fabric8.kubernetes.api.model.Volume;
+import io.fabric8.kubernetes.api.model.VolumeMount;
 import io.fabric8.kubernetes.api.model.batch.v1.Job;
 import io.phantom.execution.runnermanager.model.ExecutionRequest;
 import io.phantom.execution.runnermanager.model.RunnerExecutionProfile;
@@ -20,13 +21,15 @@ class KubernetesJobSpecBuilderTest {
             new KubernetesJobSpecBuilder(RunnerManagerProperties.defaults());
 
     @Test
-    void buildsHardenedDisposableJobWithStrictPodSecurity() {
+    void buildsHardenedDisposableJobWithInitHandoffAndReadOnlyRunnerWorkspace() {
         UUID jobId = UUID.randomUUID();
         String digestImage = "ghcr.io/shivkumar077/phantom-java-runner@sha256:" + "a".repeat(64);
         ExecutionRequest request = new ExecutionRequest(
                 jobId,
                 UUID.randomUUID(),
                 UUID.randomUUID(),
+                1,
+                "c".repeat(40),
                 RunnerExecutionProfile.JAVA_UNIT_TEST,
                 digestImage,
                 1000,
@@ -39,6 +42,7 @@ class KubernetesJobSpecBuilderTest {
         Job job = builder.build(request);
 
         assertThat(job.getMetadata().getNamespace()).isEqualTo("phantom-execution");
+        assertThat(job.getMetadata().getName()).endsWith("-a1");
         assertThat(job.getMetadata().getLabels()).containsEntry("phantom.io/network-policy", "ISOLATED");
         assertThat(job.getSpec().getBackoffLimit()).isZero();
         assertThat(job.getSpec().getActiveDeadlineSeconds()).isEqualTo(600L);
@@ -55,15 +59,37 @@ class KubernetesJobSpecBuilderTest {
         assertThat(podSpec.getSecurityContext().getRunAsUser()).isEqualTo(10001L);
         assertThat(podSpec.getSecurityContext().getSeccompProfile().getType()).isEqualTo("RuntimeDefault");
 
-        Container container = podSpec.getContainers().getFirst();
-        assertThat(container.getImage()).isEqualTo(digestImage);
-        assertThat(container.getSecurityContext().getPrivileged()).isFalse();
-        assertThat(container.getSecurityContext().getAllowPrivilegeEscalation()).isFalse();
-        assertThat(container.getSecurityContext().getReadOnlyRootFilesystem()).isTrue();
-        assertThat(container.getSecurityContext().getCapabilities().getDrop()).containsExactly("ALL");
+        // Trusted initContainer populates /workspace without exposing tokens or helper-private dirs
+        assertThat(podSpec.getInitContainers()).hasSize(1);
+        Container initContainer = podSpec.getInitContainers().getFirst();
+        assertThat(initContainer.getName()).isEqualTo("workspace-init");
+        assertThat(initContainer.getEnv())
+                .extracting(e -> e.getName())
+                .doesNotContain("GITHUB_TOKEN", "PHANTOM_CONNECTOR_KEY");
+
+        // Untrusted runner mounts /workspace as readOnly=true and has no init-tmp mount or credentials
+        Container runner = podSpec.getContainers().getFirst();
+        assertThat(runner.getImage()).isEqualTo(digestImage);
+        assertThat(runner.getSecurityContext().getPrivileged()).isFalse();
+        assertThat(runner.getSecurityContext().getAllowPrivilegeEscalation()).isFalse();
+        assertThat(runner.getSecurityContext().getReadOnlyRootFilesystem()).isTrue();
+        assertThat(runner.getSecurityContext().getCapabilities().getDrop()).containsExactly("ALL");
+        assertThat(runner.getEnv()).isEmpty();
+
+        VolumeMount workspaceMount = runner.getVolumeMounts().stream()
+                .filter(m -> "workspace".equals(m.getName()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(workspaceMount.getReadOnly()).isTrue();
+        assertThat(runner.getVolumeMounts())
+                .extracting(VolumeMount::getName)
+                .doesNotContain("init-tmp");
 
         assertThat(podSpec.getVolumes())
                 .extracting(Volume::getHostPath)
+                .containsOnlyNulls();
+        assertThat(podSpec.getVolumes())
+                .extracting(Volume::getSecret)
                 .containsOnlyNulls();
         assertThat(podSpec.getVolumes())
                 .extracting(Volume::getEmptyDir)

@@ -11,6 +11,8 @@ public record ExecutionRequest(
         UUID jobId,
         UUID tenantId,
         UUID environmentId,
+        int attemptNumber,
+        String commitSha,
         RunnerExecutionProfile executionProfile,
         String runnerImageDigest,
         int cpuLimitMillicores,

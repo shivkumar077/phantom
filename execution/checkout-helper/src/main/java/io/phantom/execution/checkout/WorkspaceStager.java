@@ -11,21 +11,32 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Manages per-job isolated source workspaces, preventing path traversal, symlinks, and unbounded disk usage.
+ * Manages per-tenant, per-job, per-attempt isolated source workspaces,
+ * preventing path traversal, symlinks, and unbounded disk usage.
  */
 public final class WorkspaceStager {
 
-    public Path createJobWorkspace(Path workspaceRoot, UUID jobId) throws IOException {
+    public Path createAttemptWorkspace(
+            Path workspaceRoot,
+            UUID tenantId,
+            UUID jobId,
+            int attemptNumber
+    ) throws IOException {
         Path normalizedRoot = workspaceRoot.toAbsolutePath().normalize();
         Files.createDirectories(normalizedRoot);
-        Path jobDir = normalizedRoot.resolve(jobId.toString()).normalize();
-        if (!jobDir.startsWith(normalizedRoot) || jobDir.equals(normalizedRoot)) {
+        Path attemptDir = normalizedRoot
+                .resolve(tenantId.toString())
+                .resolve(jobId.toString())
+                .resolve("attempt-" + attemptNumber)
+                .normalize();
+        if (!attemptDir.startsWith(normalizedRoot) || attemptDir.equals(normalizedRoot)) {
             throw new SecurityException("Invalid workspace path");
         }
-        if (Files.exists(jobDir)) {
-            throw new IllegalStateException("Workspace already exists for job " + jobId);
+        if (Files.exists(attemptDir)) {
+            throw new IllegalStateException(
+                    "Workspace already exists for job " + jobId + " attempt " + attemptNumber);
         }
-        return Files.createDirectories(jobDir);
+        return Files.createDirectories(attemptDir);
     }
 
     public Path resolveSafeChild(Path jobWorkspace, String relativePath) {
@@ -41,6 +52,9 @@ public final class WorkspaceStager {
     }
 
     public long verifySizeAndNoSymlinks(Path jobWorkspace, long maxBytes) throws IOException {
+        if (jobWorkspace == null || !Files.isDirectory(jobWorkspace)) {
+            throw new IllegalStateException("Workspace directory does not exist");
+        }
         AtomicLong totalBytes = new AtomicLong(0);
         Files.walkFileTree(jobWorkspace, new SimpleFileVisitor<>() {
             @Override

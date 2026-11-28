@@ -5,17 +5,24 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Validated request to check out a repository at an exact commit SHA into an isolated workspace.
+ * Validated request to check out a repository at an exact commit SHA into an isolated
+ * tenant-, job-, and attempt-scoped workspace.
  */
 public record CheckoutRequest(
+        UUID tenantId,
         UUID jobId,
+        int attemptNumber,
         String repositoryHttpsUrl,
         String commitSha,
         Path workspaceRoot,
         long maxWorkspaceBytes
 ) {
     public CheckoutRequest {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
         Objects.requireNonNull(jobId, "jobId must not be null");
+        if (attemptNumber < 1) {
+            throw new IllegalArgumentException("attemptNumber must be >= 1");
+        }
         if (repositoryHttpsUrl == null || repositoryHttpsUrl.isBlank()) {
             throw new IllegalArgumentException("repositoryHttpsUrl must not be blank");
         }
