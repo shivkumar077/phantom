@@ -44,6 +44,12 @@ class MavenSurefireResultParserTest {
         assertThat(missing.status()).isEqualTo(RunnerState.FAILED);
         assertThat(missing.failureCategory()).isEqualTo("MISSING_TEST_REPORTS");
 
+        // Compilation/build failure before tests start (exitCode != 0 and no reports)
+        MavenTestExecutionResult compileErr = parser.parse(
+                jobId, sha, RunnerExecutionProfile.JAVA_UNIT_TEST, tempDir, 1, false, 100L);
+        assertThat(compileErr.status()).isEqualTo(RunnerState.FAILED);
+        assertThat(compileErr.failureCategory()).isEqualTo("BUILD_OR_COMPILATION_FAILURE");
+
         // Test failure
         Path failDir = Files.createDirectory(tempDir.resolve("fail"));
         Files.writeString(failDir.resolve("TEST-FailTest.xml"),

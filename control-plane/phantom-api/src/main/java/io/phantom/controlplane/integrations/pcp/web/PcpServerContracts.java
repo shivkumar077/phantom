@@ -141,7 +141,8 @@ public final class PcpServerContracts {
             Instant startedAt,
             Instant finishedAt,
             String failureCategory,
-            Long fencingToken
+            Long fencingToken,
+            String commitSha
     ) {
     }
 

@@ -189,8 +189,16 @@ class JavaTestingWorkflowIntegrationTest {
         assertThatThrownBy(() -> dispatch.submitResults(principal, storedJob[0].getId(),
                 new PcpServerContracts.SubmitResultsRequest(
                         meta, storedJob[0].getId(), "COMPLETED", Map.of("totalTests", 5),
-                        0, Instant.now(), Instant.now(), null, 999L)))
+                        0, Instant.now(), Instant.now(), null, 999L, headSha)))
                 .isInstanceOf(IllegalStateException.class);
+
+        // Mismatched commit SHA rejected
+        assertThatThrownBy(() -> dispatch.submitResults(principal, storedJob[0].getId(),
+                new PcpServerContracts.SubmitResultsRequest(
+                        meta, storedJob[0].getId(), "COMPLETED", Map.of("totalTests", 5),
+                        0, Instant.now(), Instant.now(), null, 1L, "0".repeat(40))))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("commitSha");
 
         // Submit results + complete -> Check Run completed
         when(resultRepo.findByJobIdAndAttemptNumber(storedJob[0].getId(), 1))
@@ -201,7 +209,7 @@ class JavaTestingWorkflowIntegrationTest {
                 new PcpServerContracts.SubmitResultsRequest(
                         meta, storedJob[0].getId(), "COMPLETED",
                         Map.of("totalTests", 5, "passedTests", 5, "failedTests", 0, "skippedTests", 0),
-                        0, Instant.now(), Instant.now(), null, 1L));
+                        0, Instant.now(), Instant.now(), null, 1L, headSha));
 
         when(resultRepo.findByJobIdAndAttemptNumber(storedJob[0].getId(), 1))
                 .thenReturn(Optional.of(storedResult[0]));

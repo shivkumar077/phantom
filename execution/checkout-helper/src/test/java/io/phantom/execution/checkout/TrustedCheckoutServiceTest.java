@@ -92,5 +92,20 @@ class TrustedCheckoutServiceTest {
                 UUID.randomUUID(), "https://github.com/acme/repo.git", "main", tempDir, 1024L))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("hex SHA");
+
+        // Expired checkout credential rejected
+        ScopedCheckoutCredential expiredCred = new ScopedCheckoutCredential(
+                "ghs_expired_token", Instant.now().minusSeconds(10));
+        TrustedCheckoutService expiredService = new TrustedCheckoutService(
+                (jobId, url) -> expiredCred,
+                (dir, args, c) -> new GitCommandExecutor.GitResult(0, "", ""),
+                new WorkspaceStager());
+        UUID expiredJobId = UUID.randomUUID();
+        assertThatThrownBy(() -> expiredService.checkout(new CheckoutRequest(
+                expiredJobId, "https://github.com/acme/repo.git", "a".repeat(40), tempDir, 1024L)))
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("expired");
+        assertThat(expiredCred.isCleared()).isTrue();
+        assertThat(Files.exists(tempDir.resolve(expiredJobId.toString()))).isFalse();
     }
 }

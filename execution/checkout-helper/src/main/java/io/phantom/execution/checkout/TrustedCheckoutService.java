@@ -32,6 +32,9 @@ public final class TrustedCheckoutService {
 
         try (ScopedCheckoutCredential credential = credentialProvider.obtainForJob(
                 request.jobId(), request.repositoryHttpsUrl())) {
+            if (credential.isExpired(java.time.Instant.now())) {
+                throw new SecurityException("Checkout credential is expired");
+            }
 
             GitCommandExecutor.GitResult cloneResult = gitExecutor.execute(
                     jobWorkspace.getParent(),

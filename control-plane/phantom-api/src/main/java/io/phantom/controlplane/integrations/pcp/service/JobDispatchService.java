@@ -237,6 +237,9 @@ public class JobDispatchService {
             PcpServerContracts.SubmitResultsRequest request
     ) {
         ExecutionJob job = loadAndVerifyLease(principal, jobId, request.fencingToken());
+        if (request.commitSha() != null && !job.getCommitSha().equalsIgnoreCase(request.commitSha())) {
+            throw new IllegalArgumentException("Result commitSha does not match leased job commitSha");
+        }
 
         for (String key : request.summaryMetrics().keySet()) {
             if (PROHIBITED_METRIC_KEYS.contains(key)) {

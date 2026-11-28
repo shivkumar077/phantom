@@ -147,7 +147,7 @@ class JobDispatchAndLifecycleTest {
                 .thenReturn(Optional.of(mock(ExecutionJobResult.class)));
 
         var resReq = new PcpServerContracts.SubmitResultsRequest(
-                meta, job.getId(), "PASSED", Map.of("testsPassed", 10), 0, Instant.now(), Instant.now(), null, 1L);
+                meta, job.getId(), "PASSED", Map.of("testsPassed", 10), 0, Instant.now(), Instant.now(), null, 1L, job.getCommitSha());
         assertThat(service.submitResults(principal, job.getId(), resReq).accepted()).isTrue();
         assertThat(service.submitResults(principal, job.getId(), resReq).accepted()).isTrue();
 

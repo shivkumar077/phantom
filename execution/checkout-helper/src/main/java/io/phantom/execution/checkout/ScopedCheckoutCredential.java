@@ -35,6 +35,10 @@ public final class ScopedCheckoutCredential implements AutoCloseable {
         return expiresAt;
     }
 
+    public boolean isExpired(Instant now) {
+        return !expiresAt.isAfter(now);
+    }
+
     public boolean isCleared() {
         return cleared;
     }

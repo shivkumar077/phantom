@@ -42,5 +42,5 @@
 
 ## 6. Milestone Status
 
-- **Milestones 1–7:** Platform Foundation, PostgreSQL Persistence, Secure Java Connector, Isolated Execution + RBAC, GitHub App Integration, PCP v1 Dispatch, Java Testing Engine + Check Run Loop — **Complete**
+- **Milestones 1–7.1:** Platform Foundation, PostgreSQL Persistence, Secure Java Connector, Isolated Execution + RBAC, GitHub App Integration, PCP v1 Dispatch, Java Testing Engine + Check Run Loop, Private Execution Hardening — **Complete**
 - **Next Milestone:** Milestone 8 — Digital Twin / Infrastructure Simulation & Reliability Intelligence.
