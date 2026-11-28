@@ -52,7 +52,15 @@ class PostgresPersistenceIntegrationTest {
                 "SELECT COUNT(*) FROM flyway_schema_history WHERE success = true",
                 Integer.class
         );
-        assertThat(appliedMigrations).isGreaterThanOrEqualTo(1);
+        assertThat(appliedMigrations).isGreaterThanOrEqualTo(2);
+
+        Integer githubTables = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM information_schema.tables "
+                        + "WHERE table_schema = 'public' AND table_name IN "
+                        + "('github_installations','github_repositories','github_pull_requests','github_webhook_events','execution_jobs')",
+                Integer.class
+        );
+        assertThat(githubTables).isEqualTo(5);
 
         mockMvc.perform(get("/api/v1/health"))
                 .andExpect(status().isOk())

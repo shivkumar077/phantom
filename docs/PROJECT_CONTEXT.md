@@ -18,27 +18,25 @@
 ## 3. Repository Structure
 
 - `pom.xml` — Root Maven parent (`io.phantom:phantom-parent:0.1.0-SNAPSHOT`)
-- `control-plane/phantom-api/` — Modular monolith Spring Boot API (`io.phantom:phantom-api`)
-- `execution/connector/` — Independent Maven multi-module Java connector (`io.phantom.connector:phantom-connector-parent:0.1.0-SNAPSHOT`, 8 modules)
-- `execution/runner-manager/` — Independent Maven module (`io.phantom.execution:phantom-runner-manager:0.1.0-SNAPSHOT`):
-  - `model/` — `RunnerExecutionProfile`, `ExecutionRequest`, `ExecutionResult`
-  - `policy/` — `RunnerManagerProperties`, `ExecutionPolicyValidator`
-  - `lifecycle/` — 12-state `RunnerState`, `ExecutionRecord`, idempotent `RunnerLifecycleManager`
-  - `k8s/` — `KubernetesJobSpecBuilder` (hardened non-root, `serviceAccountName: phantom-runner-untrusted`, read-only rootfs, `automountServiceAccountToken: false`, `emptyDir` bounds, digest-pinned images), `KubernetesJobProvisioner`
-  - `service/` — `RunnerManagerService`
+- `control-plane/phantom-api/` — Modular monolith Spring Boot API (`io.phantom:phantom-api`):
+  - `config/`, `health/`, `domain/{tenant,project,environment,github,job}/`
+  - `integrations/github/` — `config/`, `auth/` (RS256 JWT + short-lived installation token service), `client/` (`GitHubApiClient`, `HttpGitHubApiClient`, Check Run DTOs), `webhook/` (`GitHubWebhookController`, `GitHubWebhookSignatureVerifier`, `GitHubWebhookService`)
+  - `src/main/resources/db/migration/` — `V1__create_initial_domain_tables.sql`, `V2__create_github_integration_and_jobs.sql`
+- `execution/connector/` — Independent Maven multi-module Java connector (8 modules)
+- `execution/runner-manager/` — Independent Maven module (`io.phantom.execution:phantom-runner-manager`, Fabric8 K8s Job provisioner, `serviceAccountName: phantom-runner-untrusted`)
 - `execution/java-runner-images/` — Minimal non-root `Dockerfile` (`eclipse-temurin:21-jre-alpine`, UID/GID `10001`)
-- `infrastructure/kubernetes/` — `00-namespace.yaml` (`restricted` PSS), `01-rbac.yaml`, `02-resource-quota.yaml`, `03-network-policy.yaml` (default-deny), `04-runner-manager-deployment.yaml`
+- `infrastructure/kubernetes/` — `00-namespace.yaml`, `01-rbac.yaml`, `02-resource-quota.yaml`, `03-network-policy.yaml`, `04-runner-manager-deployment.yaml`
 - `contracts/json-schema/pcp/v1/` — PCP v1 JSON schemas
 - `frontend/` — React + TypeScript + Vite web shell
-- `docs/` — `architecture/`, `adr/`, `protocol/`, `security/`, `runbooks/`, `PROJECT_CONTEXT.md`
+- `docs/` — `architecture/`, `adr/`, `protocol/`, `security/`, `runbooks/`, `integrations/github-app.md`, `PROJECT_CONTEXT.md`
 
 ## 4. Non-Negotiable Architecture Boundaries
 
 1. PHANTOM's cloud control plane must **not** receive proprietary source code by default.
 2. Customer-side execution must remain separate from the SaaS control plane.
 3. The Java connector, runner manager, and untrusted runner container are separate trust boundaries; untrusted code must never execute with connector or Kubernetes API privileges.
-4. Runner Pods enforce `runAsNonRoot`, fixed UID/GID `10001`, `allowPrivilegeEscalation: false`, `readOnlyRootFilesystem: true`, `capabilities.drop: ["ALL"]`, `seccompProfile: RuntimeDefault`, `automountServiceAccountToken: false`, no `hostPath`/Docker socket, and default-deny `NetworkPolicy`.
-5. No arbitrary shell commands or mutable `:latest` images; no automatic production chaos experiments.
+4. Runner Pods enforce `serviceAccountName: phantom-runner-untrusted`, `automountServiceAccountToken: false`, `runAsNonRoot`, fixed UID/GID `10001`, `allowPrivilegeEscalation: false`, `readOnlyRootFilesystem: true`, `capabilities.drop: ["ALL"]`, `seccompProfile: RuntimeDefault`, no `hostPath`/Docker socket, and default-deny `NetworkPolicy`.
+5. GitHub webhooks verify HMAC-SHA256 over raw bytes before parsing, deduplicate `delivery_id` in PostgreSQL, bind jobs to exact commit SHAs, and mark fork PRs unprivileged.
 6. Never commit secrets, `.env`, private keys, tokens, or customer credentials.
 
 ## 5. Commands to Run
@@ -49,23 +47,24 @@
 - **Start local PostgreSQL:** `docker compose up -d`
 - **Frontend install & lint & build:** `cd frontend && npm install && npm run lint && npm run build`
 
-## 6. Verified Checks (Milestone 4)
+## 6. Verified Checks (Milestone 5)
 
-- `.\mvnw.cmd -f execution/runner-manager/pom.xml test package` — **PASSED** (`BUILD SUCCESS`, 8/8 tests passed including Fabric8 `KubernetesMockClient`)
-- Kubernetes YAML validation (`infrastructure/kubernetes/*.yaml`) — **PASSED** (5/5 manifests parsed cleanly)
-- `.\mvnw.cmd -f execution/connector/pom.xml test` — **PASSED** (`BUILD SUCCESS`, 11/11 tests passed)
-- `.\mvnw.cmd test` — **PASSED** (`BUILD SUCCESS`, 6/6 unit/MockMvc tests passed; 4/4 `PostgresPersistenceIntegrationTest` skipped without Docker daemon)
+- `.\mvnw.cmd test package` — Control-plane unit & MockMvc tests (including GitHub webhook, auth, Checks, domain provisioning, health)
+- `.\mvnw.cmd -f execution/connector/pom.xml test` — Connector regression suite
+- `.\mvnw.cmd -f execution/runner-manager/pom.xml test` — Runner-manager regression suite
 
 ## 7. Known Limitations
 
 - Global `mvn` is not installed on the local machine; use `.\mvnw.cmd` / `./mvnw`.
-- Docker Desktop daemon was not running during verification, so `PostgresPersistenceIntegrationTest` remains skipped locally and live Kubernetes cluster integration was not run (Fabric8 mock server used instead).
-- GitHub checkout, Maven/Gradle build execution inside the runner container, and controlled egress proxy are deferred to later milestones.
+- Docker Desktop daemon was not running during verification, so `PostgresPersistenceIntegrationTest` remains skipped locally and live Kubernetes cluster verification has not been run.
+- GitHub App is not registered yet; real API calls require configuring `PHANTOM_GITHUB_APP_ID`, `PHANTOM_GITHUB_PRIVATE_KEY_PEM`, and `PHANTOM_GITHUB_WEBHOOK_SECRET`.
+- Control-plane PCP v1 dispatch scheduler and isolated build/test execution inside the runner container belong to future milestones.
 
 ## 8. Milestone Status
 
 - **Milestone 1:** Platform Foundation — **Complete**
 - **Milestone 2:** PostgreSQL Persistence Foundation — **Implementation Complete** (Testcontainers pending Docker daemon)
 - **Milestone 3:** Secure Java Connector Foundation — **Complete**
-- **Milestone 4:** Isolated Execution Foundation — **Complete**
-- **Next Milestone:** Milestone 5 — Control-plane PCP v1 endpoints & GitHub/repository integration.
+- **Milestone 4 & 4.1:** Isolated Execution Foundation & RBAC/Isolation Verification — **Complete**
+- **Milestone 5:** GitHub App Integration Foundation — **Complete**
+- **Next Milestone:** Milestone 6 — Control-plane PCP v1 endpoints & connector job dispatch.

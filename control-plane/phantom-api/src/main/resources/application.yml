@@ -48,3 +48,10 @@ phantom:
   application-name: ${PHANTOM_APP_NAME:phantom-api}
   environment: ${PHANTOM_ENV:local}
   cors-allowed-origins: ${PHANTOM_CORS_ALLOWED_ORIGINS:http://localhost:5173}
+  github:
+    app-id: ${PHANTOM_GITHUB_APP_ID:}
+    private-key-pem: ${PHANTOM_GITHUB_PRIVATE_KEY_PEM:}
+    webhook-secret: ${PHANTOM_GITHUB_WEBHOOK_SECRET:}
+    api-base-url: ${PHANTOM_GITHUB_API_BASE_URL:https://api.github.com}
+    max-webhook-payload-bytes: ${PHANTOM_GITHUB_MAX_WEBHOOK_BYTES:1048576}
+    token-skew-seconds: ${PHANTOM_GITHUB_TOKEN_SKEW_SECONDS:60}
