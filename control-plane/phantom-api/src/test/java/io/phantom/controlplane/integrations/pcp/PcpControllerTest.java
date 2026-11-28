@@ -14,6 +14,7 @@ import io.phantom.controlplane.domain.tenant.TenantStatus;
 import io.phantom.controlplane.integrations.pcp.security.ConnectorAuthenticationService;
 import io.phantom.controlplane.integrations.pcp.service.ConnectorEnrollmentService;
 import io.phantom.controlplane.integrations.pcp.service.ConnectorHeartbeatService;
+import io.phantom.controlplane.integrations.pcp.service.DiscoveryIngestionService;
 import io.phantom.controlplane.integrations.pcp.service.JobDispatchService;
 import io.phantom.controlplane.integrations.pcp.web.PcpController;
 import io.phantom.controlplane.integrations.pcp.web.PcpServerContracts;
@@ -43,8 +44,10 @@ class PcpControllerTest {
     private final ConnectorEnrollmentService enrollmentService = mock(ConnectorEnrollmentService.class);
     private final ConnectorHeartbeatService heartbeatService = mock(ConnectorHeartbeatService.class);
     private final JobDispatchService dispatchService = mock(JobDispatchService.class);
+    private final DiscoveryIngestionService discoveryIngestionService = mock(DiscoveryIngestionService.class);
     private final MockMvc mockMvc = MockMvcBuilders
-            .standaloneSetup(new PcpController(authService, enrollmentService, heartbeatService, dispatchService))
+            .standaloneSetup(new PcpController(
+                    authService, enrollmentService, heartbeatService, dispatchService, discoveryIngestionService))
             .build();
     private final ObjectMapper mapper = new ObjectMapper().registerModule(new JavaTimeModule());
 
@@ -86,5 +89,37 @@ class PcpControllerTest {
                         .content(mapper.writeValueAsString(req)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.acknowledged").value(true));
+
+        // Cross-tenant observation batch rejected -> 401
+        UUID foreignTenantId = UUID.randomUUID();
+        UUID discoveryId = UUID.randomUUID();
+        var foreignReq = new PcpServerContracts.IngestObservationsBatchRequest(
+                new PcpServerContracts.RequestMetadata(
+                        "pcp/v1", UUID.randomUUID(), connectorId, foreignTenantId, envId, Instant.now(), "corr-2"),
+                discoveryId, discoveryId + ":batch:0", "KUBERNETES", "FULL", List.of());
+
+        mockMvc.perform(post("/pcp/v1/discovery/observations")
+                        .requestAttr(ConnectorAuthenticationService.X509_ATTRIBUTE, new X509Certificate[]{cert})
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(foreignReq)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.errorCode").value("UNAUTHORIZED"));
+
+        // Authorized observation batch -> 200
+        var validIngest = new PcpServerContracts.IngestObservationsBatchRequest(
+                new PcpServerContracts.RequestMetadata(
+                        "pcp/v1", UUID.randomUUID(), connectorId, tenantId, envId, Instant.now(), "corr-3"),
+                discoveryId, discoveryId + ":batch:0", "KUBERNETES", "FULL", List.of());
+        when(discoveryIngestionService.ingestBatch(any(), any()))
+                .thenReturn(new PcpServerContracts.IngestObservationsBatchResponse(
+                        "pcp/v1", UUID.randomUUID(), discoveryId, discoveryId + ":batch:0",
+                        false, 0, 0, 0, "OK", Instant.now()));
+
+        mockMvc.perform(post("/pcp/v1/discovery/observations")
+                        .requestAttr(ConnectorAuthenticationService.X509_ATTRIBUTE, new X509Certificate[]{cert})
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(validIngest)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.discoveryId").value(discoveryId.toString()));
     }
 }

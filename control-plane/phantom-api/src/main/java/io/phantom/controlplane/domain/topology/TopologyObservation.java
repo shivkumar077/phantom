@@ -97,6 +97,40 @@ public class TopologyObservation {
     @Column(name = "metadata_json", nullable = false, updatable = false, columnDefinition = "jsonb")
     private Map<String, String> metadata = new LinkedHashMap<>();
 
+    @Column(name = "discovery_id", updatable = false)
+    private UUID discoveryId;
+
+    @Column(name = "batch_id", updatable = false)
+    private UUID batchId;
+
+    @Size(max = 128)
+    @Column(name = "observation_fingerprint", updatable = false, length = 128)
+    private String observationFingerprint;
+
+    @Column(name = "provenance", nullable = false, updatable = false, length = 48)
+    private String provenance = "DIRECTLY_OBSERVED";
+
+    @Size(max = 160)
+    @Column(name = "display_name", updatable = false, length = 160)
+    private String displayName;
+
+    @Size(max = 32)
+    @Column(name = "provider", updatable = false, length = 32)
+    private String provider;
+
+    @Size(max = 64)
+    @Column(name = "region", updatable = false, length = 64)
+    private String region;
+
+    @Size(max = 64)
+    @Column(name = "availability_zone", updatable = false, length = 64)
+    private String availabilityZone;
+
+    @NotNull
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "labels_json", nullable = false, updatable = false, columnDefinition = "jsonb")
+    private Map<String, String> labels = new LinkedHashMap<>();
+
     protected TopologyObservation() {
         // Required by JPA
     }
@@ -146,6 +180,41 @@ public class TopologyObservation {
         this.sourceFingerprint = (sourceFingerprint == null || sourceFingerprint.isBlank())
                 ? null : sourceFingerprint.trim();
         this.metadata = new LinkedHashMap<>(TopologyMetadataSanitizer.sanitize(metadata, "metadata"));
+    }
+
+    public TopologyObservation(
+            UUID id,
+            Tenant tenant,
+            ExecutionEnvironment environment,
+            UUID discoveryId,
+            UUID batchId,
+            String resourceIdentifier,
+            ComponentType observedComponentType,
+            ObservationSource observationSource,
+            ComponentLifecycleState observedState,
+            BigDecimal confidence,
+            Instant observedAt,
+            String sourceFingerprint,
+            String observationFingerprint,
+            String provenance,
+            String displayName,
+            String provider,
+            String region,
+            String availabilityZone,
+            Map<String, String> labels,
+            Map<String, String> metadata
+    ) {
+        this(id, tenant, environment, null, resourceIdentifier, observedComponentType,
+                observationSource, observedState, confidence, observedAt, sourceFingerprint, metadata);
+        this.discoveryId = discoveryId;
+        this.batchId = batchId;
+        this.observationFingerprint = observationFingerprint;
+        this.provenance = (provenance == null || provenance.isBlank()) ? "DIRECTLY_OBSERVED" : provenance.trim();
+        this.displayName = displayName;
+        this.provider = provider;
+        this.region = region;
+        this.availabilityZone = availabilityZone;
+        this.labels = new LinkedHashMap<>(TopologyMetadataSanitizer.sanitize(labels, "labels"));
     }
 
     @PrePersist

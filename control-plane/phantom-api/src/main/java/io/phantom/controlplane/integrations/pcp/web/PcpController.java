@@ -4,6 +4,7 @@ import io.phantom.controlplane.integrations.pcp.security.ConnectorAuthentication
 import io.phantom.controlplane.integrations.pcp.security.ConnectorPrincipal;
 import io.phantom.controlplane.integrations.pcp.service.ConnectorEnrollmentService;
 import io.phantom.controlplane.integrations.pcp.service.ConnectorHeartbeatService;
+import io.phantom.controlplane.integrations.pcp.service.DiscoveryIngestionService;
 import io.phantom.controlplane.integrations.pcp.service.JobDispatchService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -31,17 +32,20 @@ public class PcpController {
     private final ConnectorEnrollmentService enrollmentService;
     private final ConnectorHeartbeatService heartbeatService;
     private final JobDispatchService dispatchService;
+    private final DiscoveryIngestionService discoveryIngestionService;
 
     public PcpController(
             ConnectorAuthenticationService authService,
             ConnectorEnrollmentService enrollmentService,
             ConnectorHeartbeatService heartbeatService,
-            JobDispatchService dispatchService
+            JobDispatchService dispatchService,
+            DiscoveryIngestionService discoveryIngestionService
     ) {
         this.authService = authService;
         this.enrollmentService = enrollmentService;
         this.heartbeatService = heartbeatService;
         this.dispatchService = dispatchService;
+        this.discoveryIngestionService = discoveryIngestionService;
     }
 
     @PostMapping(value = "/enroll", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
@@ -135,6 +139,15 @@ public class PcpController {
     ) {
         ConnectorPrincipal principal = authenticate(httpRequest, request.metadata());
         return ResponseEntity.ok(dispatchService.issueCheckoutToken(principal, jobId, request));
+    }
+
+    @PostMapping(value = "/discovery/observations", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<PcpServerContracts.IngestObservationsBatchResponse> ingestObservations(
+            HttpServletRequest httpRequest,
+            @Valid @RequestBody PcpServerContracts.IngestObservationsBatchRequest request
+    ) {
+        ConnectorPrincipal principal = authenticate(httpRequest, request.metadata());
+        return ResponseEntity.ok(discoveryIngestionService.ingestBatch(principal, request));
     }
 
     private ConnectorPrincipal authenticate(

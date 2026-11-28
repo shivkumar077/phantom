@@ -15,6 +15,7 @@ public final class PcpProtocol {
     public static final String SUBMIT_RESULTS_PATH_TEMPLATE = "/pcp/v1/jobs/%s/results";
     public static final String COMPLETE_JOB_PATH_TEMPLATE = "/pcp/v1/jobs/%s/complete";
     public static final String TELEMETRY_BATCH_PATH = "/pcp/v1/telemetry/batch";
+    public static final String INGEST_OBSERVATIONS_PATH = "/pcp/v1/discovery/observations";
     public static final String RENEW_CERTIFICATE_PATH = "/pcp/v1/certificates/renew";
 
     private PcpProtocol() {

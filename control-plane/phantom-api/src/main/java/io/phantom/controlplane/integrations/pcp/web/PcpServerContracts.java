@@ -224,4 +224,46 @@ public final class PcpServerContracts {
                     + ", token=[REDACTED], expiresAt=" + expiresAt + "]";
         }
     }
+
+    public record ObservationItemDto(
+            @NotBlank String resourceIdentifier,
+            @NotBlank String resourceType,
+            String displayName,
+            String provider,
+            String region,
+            String availabilityZone,
+            @NotBlank String observedLifecycleState,
+            Map<String, String> labels,
+            Map<String, String> metadata,
+            @NotNull Instant observedAt,
+            String sourceFingerprint,
+            String provenance,
+            @NotNull java.math.BigDecimal confidence,
+            UUID discoveryId
+    ) {
+    }
+
+    public record IngestObservationsBatchRequest(
+            @NotNull @Valid RequestMetadata metadata,
+            @NotNull UUID discoveryId,
+            @NotBlank String idempotencyKey,
+            @NotBlank String sourceType,
+            @NotBlank String discoveryMode,
+            @NotNull @Valid List<ObservationItemDto> observations
+    ) {
+    }
+
+    public record IngestObservationsBatchResponse(
+            String protocolVersion,
+            UUID batchId,
+            UUID discoveryId,
+            String idempotencyKey,
+            boolean idempotentReplay,
+            int acceptedCount,
+            int deduplicatedCount,
+            int rejectedCount,
+            String diagnosticSummary,
+            Instant processedAt
+    ) {
+    }
 }

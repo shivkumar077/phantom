@@ -26,6 +26,7 @@
         <module>connector-manifest</module>
         <module>connector-telemetry</module>
         <module>connector-runner-client</module>
+        <module>connector-discovery</module>
         <module>connector-orchestration</module>
         <module>connector-bootstrap</module>
     </modules>
@@ -67,6 +68,11 @@
             <dependency>
                 <groupId>io.phantom.connector</groupId>
                 <artifactId>connector-runner-client</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.phantom.connector</groupId>
+                <artifactId>connector-discovery</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>

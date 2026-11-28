@@ -65,6 +65,17 @@ public final class HttpControlPlaneClient implements ControlPlaneClient {
         return postWithRetry(path, request, JobContracts.AckJobResponse.class);
     }
 
+    @Override
+    public ObservationIngestionContracts.IngestObservationsBatchResponse ingestObservations(
+            ObservationIngestionContracts.IngestObservationsBatchRequest request
+    ) {
+        return postWithRetry(
+                PcpProtocol.INGEST_OBSERVATIONS_PATH,
+                request,
+                ObservationIngestionContracts.IngestObservationsBatchResponse.class
+        );
+    }
+
     private <T> T postWithRetry(String path, Object payload, Class<T> responseType) {
         URI targetUri = baseUri.resolve(path);
         String body = serialize(payload);

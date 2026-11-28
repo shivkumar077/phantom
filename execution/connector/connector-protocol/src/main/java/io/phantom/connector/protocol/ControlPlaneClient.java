@@ -12,4 +12,8 @@ public interface ControlPlaneClient {
     JobContracts.PollJobsResponse pollJobs(JobContracts.PollJobsRequest request);
 
     JobContracts.AckJobResponse acknowledgeJob(JobContracts.AckJobRequest request);
+
+    ObservationIngestionContracts.IngestObservationsBatchResponse ingestObservations(
+            ObservationIngestionContracts.IngestObservationsBatchRequest request
+    );
 }
