@@ -275,4 +275,28 @@ public class TopologyObservation {
     public Map<String, String> getMetadata() {
         return Collections.unmodifiableMap(metadata);
     }
+
+    public String getProvenance() {
+        return provenance;
+    }
+
+    public String getDisplayName() {
+        return displayName;
+    }
+
+    public String getProvider() {
+        return provider;
+    }
+
+    public String getRegion() {
+        return region;
+    }
+
+    public String getAvailabilityZone() {
+        return availabilityZone;
+    }
+
+    public Map<String, String> getLabels() {
+        return Collections.unmodifiableMap(labels);
+    }
 }

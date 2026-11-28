@@ -121,6 +121,26 @@ public class DiscoveryIngestionBatch {
         return id;
     }
 
+    public Tenant getTenant() {
+        return tenant;
+    }
+
+    public ExecutionEnvironment getEnvironment() {
+        return environment;
+    }
+
+    public ObservationSource getSourceType() {
+        return sourceType;
+    }
+
+    public String getDiscoveryMode() {
+        return discoveryMode;
+    }
+
+    public String getStatus() {
+        return status;
+    }
+
     public UUID getDiscoveryId() {
         return discoveryId;
     }

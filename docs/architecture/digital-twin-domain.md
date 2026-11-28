@@ -67,7 +67,7 @@ erDiagram
 
 ## 6. Observation vs. Canonical Topology
 
-`topology_observations` is strictly separated from `topology_nodes` and `topology_edges`. Recording an observation **never** silently mutates canonical topology state. Customer-side observation collection and idempotent batch ingestion (`M8.2.1`) are documented in [infrastructure-ingestion.md](infrastructure-ingestion.md); reconciliation/promotion from observations into canonical topology updates is deferred to a future milestone.
+`topology_observations` is strictly separated from `topology_nodes` and `topology_edges`. Recording an observation **never** silently mutates canonical topology state. Customer-side observation collection and idempotent batch ingestion (`M8.2.1`) are documented in [infrastructure-ingestion.md](infrastructure-ingestion.md), and deterministic reconciliation into canonical topology state (`M8.2.3`) is documented in [topology-reconciliation.md](topology-reconciliation.md).
 
 ---
 

@@ -47,4 +47,4 @@ flowchart LR
 
 - **Batch Idempotency:** Each batch carries a deterministic `idempotencyKey` (`<discoveryId>:batch:<index>`), enforced by `uq_discovery_batches_tenant_idempotency UNIQUE (tenant_id, idempotency_key)`. Retries return `idempotentReplay = true` without duplicate writes.
 - **Observation Deduplication:** `TopologyObservation` computes a SHA-256 `observation_fingerprint` over `(resource_identifier, source_fingerprint | observed_at)` with a PostgreSQL partial unique index `uq_topology_obs_tenant_env_fp`.
-- **No Automatic Canonical Overwrite:** Observations remain strictly separated from canonical `topology_nodes` and `topology_edges` until explicit reconciliation is added in a later milestone.
+- **No Automatic Canonical Overwrite:** Observations remain strictly separated from canonical `topology_nodes` and `topology_edges`; deterministic reconciliation is handled explicitly by [topology-reconciliation.md](topology-reconciliation.md) (`M8.2.3`).

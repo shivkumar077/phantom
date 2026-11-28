@@ -10,7 +10,7 @@
 
 - **Backend, Connector, Checkout Helper & Runner Manager:** Java 21+ (compiled with `--release 21`), Spring Boot 3.4.5, Maven Wrapper 3.3.2
 - **Kubernetes Client:** Fabric8 Kubernetes Client `6.13.4` (+ `kubernetes-server-mock`)
-- **Persistence:** Spring Data JPA, Hibernate (`ddl-auto=validate`), Flyway (`V1`–`V7`), PostgreSQL 16
+- **Persistence:** Spring Data JPA, Hibernate (`ddl-auto=validate`), Flyway (`V1`–`V8`), PostgreSQL 16
 - **Frontend:** React 19, TypeScript 5.7, Vite 7, ESLint 9, Prettier 3
 
 ## 3. Repository Structure
@@ -19,7 +19,7 @@
   - `domain/{tenant,project,environment,github,job,connector,topology}/`
   - `integrations/github/` — GitHub App JWT auth, webhook HMAC-SHA256 verification, `GitHubCheckRunSyncService` (queued/in_progress/completed Check Run loop)
   - `integrations/pcp/` — `PcpController` (PCP v1 endpoints + `/pcp/v1/jobs/{id}/checkout-token` + `/pcp/v1/discovery/observations`), `ConnectorAuthenticationService`, `ControlPlaneManifestSigner`, `JobDispatchService`, `DiscoveryIngestionService`
-  - `src/main/resources/db/migration/` — `V1`–`V7__create_discovery_ingestion_tables.sql`
+  - `src/main/resources/db/migration/` — `V1`–`V8__create_topology_reconciliation_tables.sql`
 - `execution/connector/` — 9-module Maven Java connector (`connector-discovery` added in M8.2.1)
 - `execution/checkout-helper/` — Independent Maven module (`io.phantom.execution:phantom-checkout-helper`, `TrustedCheckoutService`, `ScopedCheckoutCredential`, `ProcessBuilderGitExecutor`, `WorkspaceStager`, and `transfer/` with `WorkspaceArchivePackager`, `WorkspaceTransferRegistry`, `LocalWorkspaceTransferServer`, `WorkspaceInitClient`)
 - `execution/runner-manager/` — Independent Maven module (`io.phantom.execution:phantom-runner-manager`, Fabric8 K8s Job provisioner, `MavenSurefireResultParser`, `ResultSanitizer`, `JavaUnitTestProfileGuard`)
@@ -45,4 +45,5 @@
 - **Milestones 1–7.4:** Platform Foundation, PostgreSQL Persistence, Secure Java Connector, Isolated Execution + RBAC, GitHub App Integration, PCP v1 Dispatch, Java Testing Engine + Check Run Loop, Private Execution Hardening, Isolated Workspace Handoff, Private Workspace Transfer & Security Audit — **Complete**
 - **Milestone 8.1 & 8.1.1:** Digital Twin Infrastructure Domain Model, `V5`–`V6` Flyway Migrations, Fail-Closed mTLS Tenant/Environment Authorization, Snapshot Immutability Triggers & Pessimistic Locking — **Complete**
 - **Milestone 8.2.1 & 8.2.2:** Customer-Side Infrastructure Ingestion Framework (`connector-discovery`, `ObservationMetadataFilter`, `DiscoveryScheduler`, PCP `/pcp/v1/discovery/observations`, `V7` Migration) & Read-Only Kubernetes Discovery Adapter (Fabric8 `6.13.4`, `05-discovery-rbac.yaml`) — **Complete**
-- **Next Milestone:** Milestone 8.2.3 — Observation-to-Topology Reconciliation / Graph Engine.
+- **Milestone 8.2.3:** Topology Reconciliation Engine (`TopologyReconciliationService`, `ReconciliationRun`, `V8` Migration, Safe Stale Handling, Snapshot Integration) — **Complete**
+- **Next Milestone:** Milestone 8.3 — Digital Twin Graph Analysis & Failure Propagation Simulation.

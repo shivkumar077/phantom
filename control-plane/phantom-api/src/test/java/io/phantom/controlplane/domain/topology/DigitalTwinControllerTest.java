@@ -47,6 +47,9 @@ class DigitalTwinControllerTest {
     @MockitoBean
     private DigitalTwinService digitalTwinService;
 
+    @MockitoBean
+    private TopologyReconciliationService reconciliationService;
+
     @Test
     void rejectsMissingAuthenticationWithUnauthorized() throws Exception {
         UUID projectId = UUID.randomUUID();

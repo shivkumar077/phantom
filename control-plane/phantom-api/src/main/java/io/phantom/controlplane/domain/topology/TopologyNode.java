@@ -117,6 +117,23 @@ public class TopologyNode {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "source_type", length = 32)
+    private ObservationSource sourceType;
+
+    @Column(name = "last_observed_at")
+    private Instant lastObservedAt;
+
+    @Column(name = "last_reconciled_at")
+    private Instant lastReconciledAt;
+
+    @Column(name = "stale_since")
+    private Instant staleSince;
+
+    @Size(max = 255)
+    @Column(name = "stale_reason", length = 255)
+    private String staleReason;
+
     protected TopologyNode() {
         // Required by JPA
     }
@@ -276,6 +293,40 @@ public class TopologyNode {
 
     public Instant getUpdatedAt() {
         return updatedAt;
+    }
+
+    public ObservationSource getSourceType() {
+        return sourceType;
+    }
+
+    public Instant getLastObservedAt() {
+        return lastObservedAt;
+    }
+
+    public Instant getLastReconciledAt() {
+        return lastReconciledAt;
+    }
+
+    public Instant getStaleSince() {
+        return staleSince;
+    }
+
+    public String getStaleReason() {
+        return staleReason;
+    }
+
+    public void recordReconciledObservation(ObservationSource source, Instant observedAt, Instant reconciledAt) {
+        this.sourceType = Objects.requireNonNull(source, "source must not be null");
+        this.lastObservedAt = observedAt;
+        this.lastReconciledAt = reconciledAt;
+        this.staleSince = null;
+        this.staleReason = null;
+    }
+
+    public void markStale(Instant staleSince, String reason) {
+        this.lifecycleState = ComponentLifecycleState.STALE;
+        this.staleSince = Objects.requireNonNull(staleSince, "staleSince must not be null");
+        this.staleReason = reason;
     }
 
     private static String requireNonBlank(String value, String fieldName) {

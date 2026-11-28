@@ -93,6 +93,15 @@ public class TopologyEdge {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    @Column(name = "lifecycle_state", nullable = false, length = 32)
+    private String lifecycleState = "ACTIVE";
+
+    @Column(name = "last_observed_at")
+    private Instant lastObservedAt;
+
+    @Column(name = "stale_since")
+    private Instant staleSince;
+
     protected TopologyEdge() {
         // Required by JPA
     }
@@ -204,5 +213,35 @@ public class TopologyEdge {
 
     public Instant getUpdatedAt() {
         return updatedAt;
+    }
+
+    public String getLifecycleState() {
+        return lifecycleState;
+    }
+
+    public Instant getLastObservedAt() {
+        return lastObservedAt;
+    }
+
+    public Instant getStaleSince() {
+        return staleSince;
+    }
+
+    public void markActiveObserved(
+            RelationshipProvenance provenance,
+            BigDecimal confidenceScore,
+            Instant observedAt
+    ) {
+        this.provenance = Objects.requireNonNull(provenance, "provenance must not be null");
+        validateConfidence(confidenceScore);
+        this.confidenceScore = confidenceScore;
+        this.lifecycleState = "ACTIVE";
+        this.lastObservedAt = observedAt;
+        this.staleSince = null;
+    }
+
+    public void markStale(Instant staleSince) {
+        this.lifecycleState = "STALE";
+        this.staleSince = Objects.requireNonNull(staleSince, "staleSince must not be null");
     }
 }

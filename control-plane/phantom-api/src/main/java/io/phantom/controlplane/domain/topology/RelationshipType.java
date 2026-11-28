@@ -15,5 +15,6 @@ public enum RelationshipType {
     REPLICATES_TO,
     ROUTES_TO,
     STORES_IN,
-    BACKED_BY
+    BACKED_BY,
+    OWNS
 }

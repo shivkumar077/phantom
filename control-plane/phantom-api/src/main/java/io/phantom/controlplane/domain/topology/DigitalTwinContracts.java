@@ -202,4 +202,42 @@ public final class DigitalTwinContracts {
             Instant timestamp
     ) {
     }
+
+    public record ReconcileTopologyRequest(
+            @NotNull UUID batchId,
+            @NotBlank @Size(max = 128) String idempotencyKey,
+            boolean completeFullScan
+    ) {
+    }
+
+    public record ReconciliationRunResponse(
+            UUID id,
+            UUID tenantId,
+            UUID environmentId,
+            UUID topologyId,
+            UUID batchId,
+            UUID discoveryId,
+            ObservationSource sourceType,
+            String idempotencyKey,
+            ReconciliationRunStatus status,
+            boolean completeFullScan,
+            boolean idempotentReplay,
+            int observationsExamined,
+            int nodesCreated,
+            int nodesUpdated,
+            int nodesUnchanged,
+            int nodesMarkedStale,
+            int edgesCreated,
+            int edgesUpdated,
+            int edgesUnchanged,
+            int edgesMarkedStale,
+            int unresolvedRelationships,
+            int conflictsCount,
+            UUID snapshotId,
+            List<String> unresolvedDiagnostics,
+            String failureSummary,
+            Instant startedAt,
+            Instant completedAt
+    ) {
+    }
 }

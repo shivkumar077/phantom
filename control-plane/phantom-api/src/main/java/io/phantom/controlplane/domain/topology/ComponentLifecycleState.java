@@ -8,5 +8,7 @@ public enum ComponentLifecycleState {
     DEGRADED,
     INACTIVE,
     DECOMMISSIONED,
+    STALE,
+    MISSING,
     UNKNOWN
 }

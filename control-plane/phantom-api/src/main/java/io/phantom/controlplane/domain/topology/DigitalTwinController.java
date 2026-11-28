@@ -7,6 +7,8 @@ import io.phantom.controlplane.domain.topology.DigitalTwinContracts.CreateEdgeRe
 import io.phantom.controlplane.domain.topology.DigitalTwinContracts.CreateSnapshotRequest;
 import io.phantom.controlplane.domain.topology.DigitalTwinContracts.CreateTopologyRequest;
 import io.phantom.controlplane.domain.topology.DigitalTwinContracts.ObservationResponse;
+import io.phantom.controlplane.domain.topology.DigitalTwinContracts.ReconcileTopologyRequest;
+import io.phantom.controlplane.domain.topology.DigitalTwinContracts.ReconciliationRunResponse;
 import io.phantom.controlplane.domain.topology.DigitalTwinContracts.RecordObservationRequest;
 import io.phantom.controlplane.domain.topology.DigitalTwinContracts.RegisterNodeRequest;
 import io.phantom.controlplane.domain.topology.DigitalTwinContracts.SnapshotResponse;
@@ -50,13 +52,16 @@ public class DigitalTwinController {
 
     private final DigitalTwinAuthorizationService authorizationService;
     private final DigitalTwinService digitalTwinService;
+    private final TopologyReconciliationService reconciliationService;
 
     public DigitalTwinController(
             DigitalTwinAuthorizationService authorizationService,
-            DigitalTwinService digitalTwinService
+            DigitalTwinService digitalTwinService,
+            TopologyReconciliationService reconciliationService
     ) {
         this.authorizationService = authorizationService;
         this.digitalTwinService = digitalTwinService;
+        this.reconciliationService = reconciliationService;
     }
 
     @PostMapping(
@@ -236,6 +241,42 @@ public class DigitalTwinController {
     ) {
         AuthorizedTenantContext auth = authorizationService.authorize(httpRequest, tenantId);
         return ResponseEntity.ok(digitalTwinService.getSnapshot(auth, topologyId, snapshotId));
+    }
+
+    @PostMapping(
+            value = "/topologies/{topologyId}/reconciliations",
+            consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE
+    )
+    public ResponseEntity<ReconciliationRunResponse> reconcileTopology(
+            HttpServletRequest httpRequest,
+            @RequestHeader(value = TENANT_HEADER, required = false) UUID tenantId,
+            @PathVariable("topologyId") UUID topologyId,
+            @Valid @RequestBody ReconcileTopologyRequest request
+    ) {
+        AuthorizedTenantContext auth = authorizationService.authorize(httpRequest, tenantId);
+        return ResponseEntity.ok(reconciliationService.reconcileBatch(auth, topologyId, request));
+    }
+
+    @GetMapping(value = "/topologies/{topologyId}/reconciliations", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<List<ReconciliationRunResponse>> listReconciliations(
+            HttpServletRequest httpRequest,
+            @RequestHeader(value = TENANT_HEADER, required = false) UUID tenantId,
+            @PathVariable("topologyId") UUID topologyId
+    ) {
+        AuthorizedTenantContext auth = authorizationService.authorize(httpRequest, tenantId);
+        return ResponseEntity.ok(reconciliationService.listRuns(auth, topologyId));
+    }
+
+    @GetMapping(value = "/topologies/{topologyId}/reconciliations/{runId}", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<ReconciliationRunResponse> getReconciliationRun(
+            HttpServletRequest httpRequest,
+            @RequestHeader(value = TENANT_HEADER, required = false) UUID tenantId,
+            @PathVariable("topologyId") UUID topologyId,
+            @PathVariable("runId") UUID runId
+    ) {
+        AuthorizedTenantContext auth = authorizationService.authorize(httpRequest, tenantId);
+        return ResponseEntity.ok(reconciliationService.getRun(auth, topologyId, runId));
     }
 
     @ExceptionHandler(DigitalTwinAuthException.class)

@@ -11,6 +11,8 @@ public interface TopologyObservationRepository extends JpaRepository<TopologyObs
 
     List<TopologyObservation> findAllByEnvironmentIdAndTenantIdOrderByObservedAtDesc(UUID environmentId, UUID tenantId);
 
+    List<TopologyObservation> findAllByBatchIdAndTenantId(UUID batchId, UUID tenantId);
+
     boolean existsByTenantIdAndEnvironmentIdAndObservationSourceAndResourceIdentifierAndObservationFingerprint(
             UUID tenantId,
             UUID environmentId,
