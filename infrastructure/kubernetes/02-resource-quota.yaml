@@ -1,0 +1,33 @@
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: phantom-execution-quota
+  namespace: phantom-execution
+spec:
+  hard:
+    pods: "20"
+    requests.cpu: "16"
+    requests.memory: 32Gi
+    limits.cpu: "16"
+    limits.memory: 32Gi
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: phantom-execution-limits
+  namespace: phantom-execution
+spec:
+  limits:
+    - type: Container
+      default:
+        cpu: "1000m"
+        memory: "1024Mi"
+      defaultRequest:
+        cpu: "500m"
+        memory: "512Mi"
+      max:
+        cpu: "4000m"
+        memory: "8192Mi"
+      min:
+        cpu: "100m"
+        memory: "128Mi"

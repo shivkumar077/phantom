@@ -1,0 +1,52 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: phantom-runner-manager
+  namespace: phantom-execution
+  labels:
+    app.kubernetes.io/name: phantom-runner-manager
+    app.kubernetes.io/part-of: phantom
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: phantom-runner-manager
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: phantom-runner-manager
+        app.kubernetes.io/part-of: phantom
+    spec:
+      serviceAccountName: phantom-runner-manager
+      automountServiceAccountToken: true
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: runner-manager
+          image: ghcr.io/shivkumar077/phantom-runner-manager@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          env:
+            - name: PHANTOM_EXECUTION_NAMESPACE
+              value: phantom-execution
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "256Mi"
+            limits:
+              cpu: "1000m"
+              memory: "512Mi"
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

@@ -1,0 +1,15 @@
+spring:
+  application:
+    name: phantom-runner-manager
+  main:
+    web-application-type: none
+
+phantom:
+  runner-manager:
+    execution-namespace: ${PHANTOM_EXECUTION_NAMESPACE:phantom-execution}
+    ttl-seconds-after-finished: ${PHANTOM_JOB_TTL_SECONDS:300}
+    max-cpu-millicores: ${PHANTOM_MAX_CPU_MILLICORES:4000}
+    max-memory-mb: ${PHANTOM_MAX_MEMORY_MB:8192}
+    max-execution-timeout: ${PHANTOM_MAX_EXECUTION_TIMEOUT:30m}
+    workspace-size-limit: ${PHANTOM_WORKSPACE_SIZE_LIMIT:512Mi}
+    tmp-size-limit: ${PHANTOM_TMP_SIZE_LIMIT:128Mi}
