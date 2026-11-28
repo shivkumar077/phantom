@@ -201,4 +201,26 @@ public final class PcpServerContracts {
             Instant expiresAt
     ) {
     }
+
+    public record CheckoutTokenRequest(
+            @NotNull @Valid RequestMetadata metadata,
+            @NotNull UUID jobId,
+            Long fencingToken
+    ) {
+    }
+
+    public record CheckoutTokenResponse(
+            String protocolVersion,
+            UUID jobId,
+            String repositoryUrl,
+            String commitSha,
+            String token,
+            Instant expiresAt
+    ) {
+        @Override
+        public String toString() {
+            return "CheckoutTokenResponse[jobId=" + jobId + ", commitSha=" + commitSha
+                    + ", token=[REDACTED], expiresAt=" + expiresAt + "]";
+        }
+    }
 }

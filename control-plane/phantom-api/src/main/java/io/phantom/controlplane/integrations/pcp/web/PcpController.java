@@ -127,6 +127,16 @@ public class PcpController {
         return ResponseEntity.ok(enrollmentService.renewCertificate(principal, request));
     }
 
+    @PostMapping(value = "/jobs/{id}/checkout-token", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<PcpServerContracts.CheckoutTokenResponse> issueCheckoutToken(
+            HttpServletRequest httpRequest,
+            @PathVariable("id") UUID jobId,
+            @Valid @RequestBody PcpServerContracts.CheckoutTokenRequest request
+    ) {
+        ConnectorPrincipal principal = authenticate(httpRequest, request.metadata());
+        return ResponseEntity.ok(dispatchService.issueCheckoutToken(principal, jobId, request));
+    }
+
     private ConnectorPrincipal authenticate(
             HttpServletRequest request,
             PcpServerContracts.RequestMetadata meta

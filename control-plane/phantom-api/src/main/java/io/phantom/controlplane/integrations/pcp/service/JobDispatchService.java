@@ -14,10 +14,14 @@ import io.phantom.controlplane.domain.job.ExecutionJobRepository;
 import io.phantom.controlplane.domain.job.ExecutionJobResult;
 import io.phantom.controlplane.domain.job.ExecutionJobResultRepository;
 import io.phantom.controlplane.domain.job.ExecutionJobStatus;
+import io.phantom.controlplane.integrations.github.auth.GitHubAppAuthService;
+import io.phantom.controlplane.integrations.github.auth.GitHubInstallationToken;
+import io.phantom.controlplane.integrations.github.service.GitHubCheckRunSyncService;
 import io.phantom.controlplane.integrations.pcp.config.PcpProperties;
 import io.phantom.controlplane.integrations.pcp.security.ConnectorPrincipal;
 import io.phantom.controlplane.integrations.pcp.signing.ControlPlaneManifestSigner;
 import io.phantom.controlplane.integrations.pcp.web.PcpServerContracts;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -48,7 +52,29 @@ public class JobDispatchService {
     private final ControlPlaneManifestSigner manifestSigner;
     private final PcpProperties properties;
     private final ObjectMapper objectMapper;
+    private final GitHubAppAuthService gitHubAuthService;
+    private final GitHubCheckRunSyncService checkRunSyncService;
     private final Clock clock;
+
+    @Autowired
+    public JobDispatchService(
+            ExecutionJobRepository jobRepository,
+            ExecutionJobEventRepository eventRepository,
+            ExecutionJobResultRepository resultRepository,
+            ConnectorRepository connectorRepository,
+            ConnectorAuditEventRepository auditRepository,
+            ControlPlaneManifestSigner manifestSigner,
+            PcpProperties properties,
+            ObjectMapper objectMapper,
+            GitHubAppAuthService gitHubAuthService,
+            GitHubCheckRunSyncService checkRunSyncService
+    ) {
+        this(
+                jobRepository, eventRepository, resultRepository, connectorRepository,
+                auditRepository, manifestSigner, properties, objectMapper,
+                gitHubAuthService, checkRunSyncService, Clock.systemUTC()
+        );
+    }
 
     public JobDispatchService(
             ExecutionJobRepository jobRepository,
@@ -62,7 +88,8 @@ public class JobDispatchService {
     ) {
         this(
                 jobRepository, eventRepository, resultRepository, connectorRepository,
-                auditRepository, manifestSigner, properties, objectMapper, Clock.systemUTC()
+                auditRepository, manifestSigner, properties, objectMapper,
+                null, null, Clock.systemUTC()
         );
     }
 
@@ -75,6 +102,8 @@ public class JobDispatchService {
             ControlPlaneManifestSigner manifestSigner,
             PcpProperties properties,
             ObjectMapper objectMapper,
+            GitHubAppAuthService gitHubAuthService,
+            GitHubCheckRunSyncService checkRunSyncService,
             Clock clock
     ) {
         this.jobRepository = jobRepository;
@@ -85,6 +114,8 @@ public class JobDispatchService {
         this.manifestSigner = manifestSigner;
         this.properties = properties;
         this.objectMapper = objectMapper;
+        this.gitHubAuthService = gitHubAuthService;
+        this.checkRunSyncService = checkRunSyncService;
         this.clock = clock;
     }
 
@@ -166,6 +197,9 @@ public class JobDispatchService {
 
         job.transitionTo(target);
         jobRepository.save(job);
+        if (request.accepted() && checkRunSyncService != null) {
+            checkRunSyncService.onJobRunning(job);
+        }
         return new PcpServerContracts.AckJobResponse(PcpServerContracts.VERSION, jobId, true);
     }
 
@@ -268,7 +302,40 @@ public class JobDispatchService {
 
         job.transitionTo(finalStatus);
         jobRepository.save(job);
+        if (checkRunSyncService != null) {
+            ExecutionJobResult result = resultRepository
+                    .findByJobIdAndAttemptNumber(jobId, job.getAttemptNumber())
+                    .orElse(null);
+            checkRunSyncService.onJobCompleted(job, result);
+        }
         return new PcpServerContracts.CompleteJobResponse(PcpServerContracts.VERSION, jobId, true);
+    }
+
+    @Transactional(readOnly = true)
+    public PcpServerContracts.CheckoutTokenResponse issueCheckoutToken(
+            ConnectorPrincipal principal,
+            UUID jobId,
+            PcpServerContracts.CheckoutTokenRequest request
+    ) {
+        if (gitHubAuthService == null) {
+            throw new IllegalStateException("GitHub App authentication is not configured");
+        }
+        ExecutionJob job = loadAndVerifyLease(principal, jobId, request.fencingToken());
+        var repo = job.getRepository();
+        var inst = repo.getInstallation();
+        if (!"ACTIVE".equals(inst.getStatus()) || !"ACTIVE".equals(repo.getStatus())) {
+            throw new SecurityException("GitHub installation or repository is not active");
+        }
+        GitHubInstallationToken token = gitHubAuthService.getInstallationToken(inst.getGithubInstallationId());
+        String repoUrl = "https://github.com/" + repo.getOwnerLogin() + "/" + repo.getRepositoryName() + ".git";
+        return new PcpServerContracts.CheckoutTokenResponse(
+                PcpServerContracts.VERSION,
+                job.getId(),
+                repoUrl,
+                job.getCommitSha(),
+                token.token(),
+                token.expiresAt()
+        );
     }
 
     private ExecutionJob loadAndVerifyLease(

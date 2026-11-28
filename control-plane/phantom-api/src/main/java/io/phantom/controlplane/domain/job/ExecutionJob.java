@@ -57,6 +57,9 @@ public class ExecutionJob {
     @Column(name = "fencing_token", nullable = false)
     private long fencingToken;
 
+    @Column(name = "github_check_run_id")
+    private Long githubCheckRunId;
+
     @Column(name = "pull_request_number")
     private Integer pullRequestNumber;
 
@@ -212,6 +215,14 @@ public class ExecutionJob {
 
     public long getFencingToken() {
         return fencingToken;
+    }
+
+    public Long getGithubCheckRunId() {
+        return githubCheckRunId;
+    }
+
+    public void assignGithubCheckRunId(Long githubCheckRunId) {
+        this.githubCheckRunId = githubCheckRunId;
     }
 
     public ExecutionJobStatus statusEnum() {

@@ -2,6 +2,8 @@ package io.phantom.controlplane.domain.job;
 
 import io.phantom.controlplane.domain.github.GitHubRepository;
 import io.phantom.controlplane.domain.project.Project;
+import io.phantom.controlplane.integrations.github.service.GitHubCheckRunSyncService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,9 +17,19 @@ import java.util.UUID;
 public class ExecutionJobService {
 
     private final ExecutionJobRepository jobRepository;
+    private final GitHubCheckRunSyncService checkRunSyncService;
 
     public ExecutionJobService(ExecutionJobRepository jobRepository) {
+        this(jobRepository, null);
+    }
+
+    @Autowired
+    public ExecutionJobService(
+            ExecutionJobRepository jobRepository,
+            GitHubCheckRunSyncService checkRunSyncService
+    ) {
         this.jobRepository = jobRepository;
+        this.checkRunSyncService = checkRunSyncService;
     }
 
     @Transactional
@@ -52,7 +64,12 @@ public class ExecutionJobService {
                 correlationId,
                 idempotencyKey
         );
-        return jobRepository.save(job);
+        ExecutionJob saved = jobRepository.save(job);
+        if (checkRunSyncService != null) {
+            checkRunSyncService.onJobQueued(saved);
+            saved = jobRepository.save(saved);
+        }
+        return saved;
     }
 
     public static String buildIdempotencyKey(

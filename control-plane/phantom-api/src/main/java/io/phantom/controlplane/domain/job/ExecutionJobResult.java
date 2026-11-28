@@ -93,4 +93,16 @@ public class ExecutionJobResult {
     public String getOutcome() {
         return outcome;
     }
+
+    public Integer getExitCode() {
+        return exitCode;
+    }
+
+    public String getFailureCategory() {
+        return failureCategory;
+    }
+
+    public String getSummaryMetrics() {
+        return summaryMetrics;
+    }
 }
