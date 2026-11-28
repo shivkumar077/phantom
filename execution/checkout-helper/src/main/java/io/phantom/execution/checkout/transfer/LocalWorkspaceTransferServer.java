@@ -2,27 +2,59 @@ package io.phantom.execution.checkout.transfer;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import com.sun.net.httpserver.HttpsConfigurator;
+import com.sun.net.httpserver.HttpsParameters;
+import com.sun.net.httpserver.HttpsServer;
 
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLParameters;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 
 /**
- * Customer-side trusted HTTP workspace transfer server.
- * Enforces single-use Bearer tokens and exact tenant/job/attempt/repo/commit bindings.
+ * Customer-side trusted workspace transfer server.
+ * Supports TLS 1.3 / mTLS via {@link HttpsServer} when an {@link SSLContext} is provided,
+ * enforces bounded streaming reads (preventing upload OOM), and returns sanitized error codes.
  */
 public final class LocalWorkspaceTransferServer implements AutoCloseable {
 
     private final HttpServer server;
     private final WorkspaceTransferRegistry registry;
+    private final boolean tlsEnabled;
 
-    public LocalWorkspaceTransferServer(WorkspaceTransferRegistry registry, int port) throws IOException {
+    public LocalWorkspaceTransferServer(
+            WorkspaceTransferRegistry registry,
+            int port,
+            SSLContext sslContext,
+            boolean requireClientAuth
+    ) throws IOException {
         this.registry = registry;
-        this.server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), port), 0);
+        this.tlsEnabled = sslContext != null;
+        InetSocketAddress address = new InetSocketAddress(InetAddress.getLoopbackAddress(), port);
+
+        if (sslContext != null) {
+            HttpsServer httpsServer = HttpsServer.create(address, 0);
+            httpsServer.setHttpsConfigurator(new HttpsConfigurator(sslContext) {
+                @Override
+                public void configure(HttpsParameters params) {
+                    SSLParameters sslParams = getSSLContext().getDefaultSSLParameters();
+                    sslParams.setNeedClientAuth(requireClientAuth);
+                    params.setSSLParameters(sslParams);
+                }
+            });
+            this.server = httpsServer;
+        } else {
+            this.server = HttpServer.create(address, 0);
+        }
+
         this.server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
         this.server.createContext("/transfer/v1/upload", this::handleUpload);
         this.server.createContext("/transfer/v1/download", this::handleDownload);
@@ -33,7 +65,8 @@ public final class LocalWorkspaceTransferServer implements AutoCloseable {
     }
 
     public URI baseUri() {
-        return URI.create("http://127.0.0.1:" + server.getAddress().getPort());
+        String scheme = tlsEnabled ? "https" : "http";
+        return URI.create(scheme + "://127.0.0.1:" + server.getAddress().getPort());
     }
 
     @Override
@@ -43,7 +76,7 @@ public final class LocalWorkspaceTransferServer implements AutoCloseable {
 
     private void handleUpload(HttpExchange exchange) throws IOException {
         if (!"POST".equalsIgnoreCase(exchange.getRequestMethod())) {
-            sendStatus(exchange, 405, "Method Not Allowed");
+            sendStatus(exchange, 405, "METHOD_NOT_ALLOWED");
             return;
         }
         try {
@@ -55,21 +88,23 @@ public final class LocalWorkspaceTransferServer implements AutoCloseable {
             String commitSha = requireHeader(exchange, "X-Phantom-Commit-Sha");
             String archiveSha = requireHeader(exchange, "X-Phantom-Archive-Sha256");
 
-            byte[] body = exchange.getRequestBody().readAllBytes();
+            byte[] body = readBounded(exchange.getRequestBody(), registry.maxArchiveBytes());
             WorkspaceTransferBinding binding = new WorkspaceTransferBinding(
                     tenantId, jobId, attempt, repoId, commitSha, archiveSha, body.length);
             registry.stageArchive(token, binding, body);
             sendStatus(exchange, 201, "STAGED");
+        } catch (PayloadTooLargeException ex) {
+            sendStatus(exchange, 413, "PAYLOAD_TOO_LARGE");
         } catch (SecurityException ex) {
-            sendStatus(exchange, 403, ex.getMessage());
+            sendStatus(exchange, 403, "FORBIDDEN");
         } catch (IllegalArgumentException | IllegalStateException ex) {
-            sendStatus(exchange, 400, ex.getMessage());
+            sendStatus(exchange, 400, "BAD_REQUEST");
         }
     }
 
     private void handleDownload(HttpExchange exchange) throws IOException {
         if (!"GET".equalsIgnoreCase(exchange.getRequestMethod())) {
-            sendStatus(exchange, 405, "Method Not Allowed");
+            sendStatus(exchange, 405, "METHOD_NOT_ALLOWED");
             return;
         }
         try {
@@ -91,10 +126,25 @@ public final class LocalWorkspaceTransferServer implements AutoCloseable {
                 os.write(data);
             }
         } catch (SecurityException ex) {
-            sendStatus(exchange, 403, ex.getMessage());
+            sendStatus(exchange, 403, "FORBIDDEN");
         } catch (IllegalArgumentException | IllegalStateException ex) {
-            sendStatus(exchange, 400, ex.getMessage());
+            sendStatus(exchange, 400, "BAD_REQUEST");
         }
+    }
+
+    private static byte[] readBounded(InputStream is, long maxBytes) throws IOException {
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        long total = 0;
+        int read;
+        while ((read = is.read(buf)) != -1) {
+            total += read;
+            if (total > maxBytes) {
+                throw new PayloadTooLargeException();
+            }
+            baos.write(buf, 0, read);
+        }
+        return baos.toByteArray();
     }
 
     private static String extractBearerToken(HttpExchange exchange) {
@@ -114,10 +164,13 @@ public final class LocalWorkspaceTransferServer implements AutoCloseable {
     }
 
     private static void sendStatus(HttpExchange exchange, int code, String message) throws IOException {
-        byte[] bytes = message.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] bytes = message.getBytes(StandardCharsets.UTF_8);
         exchange.sendResponseHeaders(code, bytes.length);
         try (OutputStream os = exchange.getResponseBody()) {
             os.write(bytes);
         }
+    }
+
+    private static final class PayloadTooLargeException extends RuntimeException {
     }
 }

@@ -15,10 +15,17 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Customer-side registry for single-use, short-lived workspace transfer authorizations
- * and staged archives. Enforces tenant, job, attempt, repository, and commit bindings.
+ * Thread-safe, atomic registry for single-use workspace transfer tokens and staged archives.
  */
 public final class WorkspaceTransferRegistry {
+
+    public enum TransferState {
+        TOKEN_ISSUED,
+        STAGED,
+        CONSUMED,
+        FAILED,
+        CLEANED_UP
+    }
 
     private static final SecureRandom RANDOM = new SecureRandom();
 
@@ -35,6 +42,10 @@ public final class WorkspaceTransferRegistry {
         this.maxArchiveBytes = maxArchiveBytes;
     }
 
+    public long maxArchiveBytes() {
+        return maxArchiveBytes;
+    }
+
     public WorkspaceTransferToken issueSingleUseToken(
             WorkspaceTransferBinding binding,
             Duration ttl
@@ -43,7 +54,7 @@ public final class WorkspaceTransferRegistry {
         RANDOM.nextBytes(raw);
         String tokenStr = Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
         Instant expiresAt = Instant.now(clock).plus(ttl);
-        tokens.put(sha256(tokenStr), new TokenRecord(binding, expiresAt, false));
+        tokens.put(sha256(tokenStr), new TokenRecord(binding, expiresAt));
         return new WorkspaceTransferToken(tokenStr, expiresAt);
     }
 
@@ -52,16 +63,19 @@ public final class WorkspaceTransferRegistry {
             WorkspaceTransferBinding claimedBinding,
             byte[] archiveBytes
     ) {
-        TokenRecord record = consumeToken(rawToken, claimedBinding);
         if (archiveBytes == null || archiveBytes.length == 0 || archiveBytes.length > maxArchiveBytes) {
             throw new IllegalStateException("Archive is empty or exceeds maximum allowed bytes");
         }
+        TokenRecord record = consumeTokenAtomically(rawToken, claimedBinding);
         String actualSha = WorkspaceArchivePackager.sha256Hex(archiveBytes);
         if (!actualSha.equalsIgnoreCase(record.binding.archiveSha256())
                 || archiveBytes.length != record.binding.archiveSizeBytes()) {
+            staged.put(stageKey(record.binding),
+                    new StagedEntry(record.binding, new byte[0], TransferState.FAILED));
             throw new SecurityException("Archive digest or size does not match authorized binding");
         }
-        staged.put(stageKey(record.binding), new StagedEntry(record.binding, archiveBytes));
+        staged.put(stageKey(record.binding),
+                new StagedEntry(record.binding, archiveBytes, TransferState.STAGED));
     }
 
     public StagedEntry consumeStagedArchive(
@@ -72,29 +86,35 @@ public final class WorkspaceTransferRegistry {
             String repositoryId,
             String commitSha
     ) {
+        String key = tenantId + ":" + jobId + ":" + attemptNumber;
+        StagedEntry current = staged.get(key);
+        if (current == null || current.state() != TransferState.STAGED) {
+            throw new SecurityException("No STAGED workspace available for tenant/job/attempt");
+        }
         WorkspaceTransferBinding expected = new WorkspaceTransferBinding(
                 tenantId, jobId, attemptNumber, repositoryId, commitSha,
-                findExpectedSha(tenantId, jobId, attemptNumber),
-                findExpectedSize(tenantId, jobId, attemptNumber)
+                current.binding().archiveSha256(),
+                current.binding().archiveSizeBytes()
         );
-        consumeToken(rawToken, expected);
-        StagedEntry entry = staged.remove(stageKey(expected));
-        if (entry == null) {
-            throw new IllegalStateException("No staged workspace found for job/attempt");
+        consumeTokenAtomically(rawToken, expected);
+
+        StagedEntry removed = staged.remove(key);
+        if (removed == null || removed.state() != TransferState.STAGED) {
+            throw new SecurityException("Workspace already consumed or unavailable");
         }
-        return entry;
+        return new StagedEntry(removed.binding(), removed.archiveBytes(), TransferState.CONSUMED);
     }
 
     public void cleanup(UUID tenantId, UUID jobId, int attemptNumber) {
-        String key = tenantId + ":" + jobId + ":" + attemptNumber;
-        staged.remove(key);
+        staged.remove(tenantId + ":" + jobId + ":" + attemptNumber);
     }
 
     public boolean hasStagedArchive(UUID tenantId, UUID jobId, int attemptNumber) {
-        return staged.containsKey(tenantId + ":" + jobId + ":" + attemptNumber);
+        StagedEntry entry = staged.get(tenantId + ":" + jobId + ":" + attemptNumber);
+        return entry != null && entry.state() == TransferState.STAGED;
     }
 
-    private TokenRecord consumeToken(String rawToken, WorkspaceTransferBinding claimed) {
+    private TokenRecord consumeTokenAtomically(String rawToken, WorkspaceTransferBinding claimed) {
         if (rawToken == null || rawToken.isBlank()) {
             throw new SecurityException("Missing transfer token");
         }
@@ -118,22 +138,6 @@ public final class WorkspaceTransferRegistry {
         }
     }
 
-    private String findExpectedSha(UUID tenantId, UUID jobId, int attemptNumber) {
-        StagedEntry entry = staged.get(tenantId + ":" + jobId + ":" + attemptNumber);
-        if (entry == null) {
-            throw new SecurityException("No authorized workspace staged for tenant/job/attempt");
-        }
-        return entry.binding().archiveSha256();
-    }
-
-    private long findExpectedSize(UUID tenantId, UUID jobId, int attemptNumber) {
-        StagedEntry entry = staged.get(tenantId + ":" + jobId + ":" + attemptNumber);
-        if (entry == null) {
-            throw new SecurityException("No authorized workspace staged for tenant/job/attempt");
-        }
-        return entry.binding().archiveSizeBytes();
-    }
-
     private static String stageKey(WorkspaceTransferBinding b) {
         return b.tenantId() + ":" + b.jobId() + ":" + b.attemptNumber();
     }
@@ -152,13 +156,12 @@ public final class WorkspaceTransferRegistry {
         final Instant expiresAt;
         boolean used;
 
-        TokenRecord(WorkspaceTransferBinding binding, Instant expiresAt, boolean used) {
+        TokenRecord(WorkspaceTransferBinding binding, Instant expiresAt) {
             this.binding = binding;
             this.expiresAt = expiresAt;
-            this.used = used;
         }
     }
 
-    public record StagedEntry(WorkspaceTransferBinding binding, byte[] archiveBytes) {
+    public record StagedEntry(WorkspaceTransferBinding binding, byte[] archiveBytes, TransferState state) {
     }
 }

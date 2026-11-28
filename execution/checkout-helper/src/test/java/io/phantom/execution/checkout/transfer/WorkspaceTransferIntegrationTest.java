@@ -48,7 +48,7 @@ class WorkspaceTransferIntegrationTest {
         WorkspaceTransferToken downloadToken = registry.issueSingleUseToken(binding, Duration.ofMinutes(2));
         assertThat(uploadToken.toString()).doesNotContain(uploadToken.rawToken());
 
-        try (LocalWorkspaceTransferServer server = new LocalWorkspaceTransferServer(registry, 0)) {
+        try (LocalWorkspaceTransferServer server = new LocalWorkspaceTransferServer(registry, 0, null, false)) {
             server.start();
             WorkspaceInitClient client = new WorkspaceInitClient(new WorkspaceStager());
 

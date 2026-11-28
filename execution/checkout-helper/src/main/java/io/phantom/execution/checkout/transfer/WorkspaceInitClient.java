@@ -2,6 +2,7 @@ package io.phantom.execution.checkout.transfer;
 
 import io.phantom.execution.checkout.WorkspaceStager;
 
+import javax.net.ssl.SSLContext;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -14,7 +15,7 @@ import java.util.UUID;
 
 /**
  * Client used by the trusted checkout helper (upload) and workspace-init initContainer (download).
- * Fails closed and cleans up target workspace if integrity or binding verification fails.
+ * Supports TLS/mTLS {@link SSLContext} and cleans up target workspace if verification fails.
  */
 public final class WorkspaceInitClient {
 
@@ -22,10 +23,18 @@ public final class WorkspaceInitClient {
     private final WorkspaceStager workspaceStager;
 
     public WorkspaceInitClient(WorkspaceStager workspaceStager) {
+        this(workspaceStager, null);
+    }
+
+    public WorkspaceInitClient(WorkspaceStager workspaceStager, SSLContext sslContext) {
         this.workspaceStager = workspaceStager;
-        this.httpClient = HttpClient.newBuilder()
+        HttpClient.Builder builder = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(5))
-                .build();
+                .followRedirects(HttpClient.Redirect.NEVER);
+        if (sslContext != null) {
+            builder.sslContext(sslContext);
+        }
+        this.httpClient = builder.build();
     }
 
     public void uploadWorkspace(
