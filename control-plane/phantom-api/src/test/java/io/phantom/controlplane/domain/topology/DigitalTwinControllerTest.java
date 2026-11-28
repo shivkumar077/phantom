@@ -1,6 +1,8 @@
 package io.phantom.controlplane.domain.topology;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.phantom.controlplane.domain.topology.DigitalTwinAuthorizationService.AuthorizedTenantContext;
+import io.phantom.controlplane.domain.topology.DigitalTwinAuthorizationService.DigitalTwinAuthException;
 import io.phantom.controlplane.domain.topology.DigitalTwinContracts.CreateTopologyRequest;
 import io.phantom.controlplane.domain.topology.DigitalTwinContracts.ObservationResponse;
 import io.phantom.controlplane.domain.topology.DigitalTwinContracts.RecordObservationRequest;
@@ -40,28 +42,50 @@ class DigitalTwinControllerTest {
     private ObjectMapper objectMapper;
 
     @MockitoBean
+    private DigitalTwinAuthorizationService authorizationService;
+
+    @MockitoBean
     private DigitalTwinService digitalTwinService;
 
     @Test
-    void rejectsRequestsMissingTenantHeader() throws Exception {
+    void rejectsMissingAuthenticationWithUnauthorized() throws Exception {
         UUID projectId = UUID.randomUUID();
+        when(authorizationService.authorize(any(), any()))
+                .thenThrow(new DigitalTwinAuthException("Missing mTLS client certificate authentication"));
+
         mockMvc.perform(get("/api/v1/projects/{projectId}/topologies", projectId))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value("BAD_REQUEST"));
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("UNAUTHORIZED"));
     }
 
     @Test
-    void createsTopologyAndRegistersNode() throws Exception {
+    void rejectsUnauthorizedTenantHeaderWithForbidden() throws Exception {
+        UUID projectId = UUID.randomUUID();
+        UUID unauthorizedTenantId = UUID.randomUUID();
+        when(authorizationService.authorize(any(), eq(unauthorizedTenantId)))
+                .thenThrow(new SecurityException("Authenticated principal is not authorized for tenant"));
+
+        mockMvc.perform(get("/api/v1/projects/{projectId}/topologies", projectId)
+                        .header(DigitalTwinController.TENANT_HEADER, unauthorizedTenantId.toString()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error").value("FORBIDDEN"));
+    }
+
+    @Test
+    void createsTopologyAndRegistersNodeForAuthorizedTenant() throws Exception {
         UUID tenantId = UUID.randomUUID();
         UUID projectId = UUID.randomUUID();
         UUID envId = UUID.randomUUID();
         UUID topologyId = UUID.randomUUID();
+        AuthorizedTenantContext auth = new AuthorizedTenantContext(tenantId, envId, UUID.randomUUID());
+
+        when(authorizationService.authorize(any(), eq(tenantId))).thenReturn(auth);
 
         TopologyResponse topology = new TopologyResponse(
                 topologyId, tenantId, projectId, envId, "core-infra", "Core graph",
                 TopologyLifecycleStatus.ACTIVE, 1L, Instant.now(), Instant.now());
 
-        when(digitalTwinService.createTopology(eq(tenantId), eq(projectId), any(CreateTopologyRequest.class)))
+        when(digitalTwinService.createTopology(eq(auth), eq(projectId), any(CreateTopologyRequest.class)))
                 .thenReturn(topology);
 
         mockMvc.perform(post("/api/v1/projects/{projectId}/topologies", projectId)
@@ -80,7 +104,7 @@ class DigitalTwinControllerTest {
                 ComponentLifecycleState.ACTIVE, CriticalityLevel.CRITICAL, Map.of(), Map.of(),
                 Instant.now(), Instant.now());
 
-        when(digitalTwinService.registerComponent(eq(tenantId), eq(topologyId), any(RegisterNodeRequest.class)))
+        when(digitalTwinService.registerComponent(eq(auth), eq(topologyId), any(RegisterNodeRequest.class)))
                 .thenReturn(node);
 
         mockMvc.perform(post("/api/v1/topologies/{topologyId}/nodes", topologyId)
@@ -99,6 +123,9 @@ class DigitalTwinControllerTest {
     void rejectsInvalidComponentTypeAndOutOfRangeConfidence() throws Exception {
         UUID tenantId = UUID.randomUUID();
         UUID topologyId = UUID.randomUUID();
+        AuthorizedTenantContext auth = new AuthorizedTenantContext(tenantId, UUID.randomUUID(), UUID.randomUUID());
+
+        when(authorizationService.authorize(any(), eq(tenantId))).thenReturn(auth);
 
         mockMvc.perform(post("/api/v1/topologies/{topologyId}/nodes", topologyId)
                         .header(DigitalTwinController.TENANT_HEADER, tenantId.toString())
@@ -127,17 +154,21 @@ class DigitalTwinControllerTest {
     }
 
     @Test
-    void recordsObservationCreatesSnapshotAndHandlesConflictsAndNotFound() throws Exception {
+    void recordsObservationCreatesSnapshotAndHandlesNotFound() throws Exception {
         UUID tenantId = UUID.randomUUID();
+        UUID envId = UUID.randomUUID();
         UUID topologyId = UUID.randomUUID();
         UUID snapshotId = UUID.randomUUID();
+        AuthorizedTenantContext auth = new AuthorizedTenantContext(tenantId, envId, UUID.randomUUID());
+
+        when(authorizationService.authorize(any(), eq(tenantId))).thenReturn(auth);
 
         ObservationResponse obs = new ObservationResponse(
-                UUID.randomUUID(), tenantId, UUID.randomUUID(), topologyId, "rds-1",
+                UUID.randomUUID(), tenantId, envId, topologyId, "rds-1",
                 ComponentType.DATABASE, ObservationSource.AWS, ComponentLifecycleState.ACTIVE,
                 new BigDecimal("0.9500"), Instant.now(), Instant.now(), "v1", Map.of());
 
-        when(digitalTwinService.recordObservation(eq(tenantId), eq(topologyId), any(RecordObservationRequest.class)))
+        when(digitalTwinService.recordObservation(eq(auth), eq(topologyId), any(RecordObservationRequest.class)))
                 .thenReturn(obs);
 
         mockMvc.perform(post("/api/v1/topologies/{topologyId}/observations", topologyId)
@@ -145,7 +176,7 @@ class DigitalTwinControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
                                 new RecordObservationRequest(
-                                        obs.environmentId(), "rds-1", ComponentType.DATABASE,
+                                        envId, "rds-1", ComponentType.DATABASE,
                                         ObservationSource.AWS, ComponentLifecycleState.ACTIVE,
                                         new BigDecimal("0.9500"), Instant.now(), "v1", Map.of()))))
                 .andExpect(status().isCreated())
@@ -156,10 +187,8 @@ class DigitalTwinControllerTest {
                 RelationshipProvenance.MANUAL, Map.of(), 2, 1,
                 Instant.now(), Instant.now(), List.of(), List.of());
 
-        when(digitalTwinService.createSnapshot(eq(tenantId), eq(topologyId), any()))
-                .thenReturn(snap);
-        when(digitalTwinService.getSnapshot(tenantId, topologyId, snapshotId))
-                .thenReturn(snap);
+        when(digitalTwinService.createSnapshot(eq(auth), eq(topologyId), any())).thenReturn(snap);
+        when(digitalTwinService.getSnapshot(auth, topologyId, snapshotId)).thenReturn(snap);
 
         mockMvc.perform(post("/api/v1/topologies/{topologyId}/snapshots", topologyId)
                         .header(DigitalTwinController.TENANT_HEADER, tenantId.toString())
@@ -173,7 +202,7 @@ class DigitalTwinControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.versionNumber").value(1));
 
-        when(digitalTwinService.getTopology(tenantId, topologyId))
+        when(digitalTwinService.getTopology(auth, topologyId))
                 .thenThrow(new TopologyNotFoundException("Not found"));
 
         mockMvc.perform(get("/api/v1/topologies/{topologyId}", topologyId)

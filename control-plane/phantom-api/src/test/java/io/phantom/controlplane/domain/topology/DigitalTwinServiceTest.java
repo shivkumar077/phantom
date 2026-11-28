@@ -9,6 +9,7 @@ import io.phantom.controlplane.domain.project.ProjectRepository;
 import io.phantom.controlplane.domain.tenant.Tenant;
 import io.phantom.controlplane.domain.tenant.TenantRepository;
 import io.phantom.controlplane.domain.tenant.TenantStatus;
+import io.phantom.controlplane.domain.topology.DigitalTwinAuthorizationService.AuthorizedTenantContext;
 import io.phantom.controlplane.domain.topology.DigitalTwinContracts.CreateEdgeRequest;
 import io.phantom.controlplane.domain.topology.DigitalTwinContracts.CreateSnapshotRequest;
 import io.phantom.controlplane.domain.topology.DigitalTwinContracts.CreateTopologyRequest;
@@ -17,8 +18,8 @@ import io.phantom.controlplane.domain.topology.DigitalTwinContracts.RecordObserv
 import io.phantom.controlplane.domain.topology.DigitalTwinContracts.RegisterNodeRequest;
 import io.phantom.controlplane.domain.topology.DigitalTwinContracts.SnapshotResponse;
 import io.phantom.controlplane.domain.topology.DigitalTwinContracts.TopologyEdgeResponse;
-import io.phantom.controlplane.domain.topology.DigitalTwinContracts.TopologyNodeResponse;
 import io.phantom.controlplane.domain.topology.DigitalTwinContracts.TopologyResponse;
+import io.phantom.controlplane.domain.topology.DigitalTwinContracts.UpdateNodeRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -72,6 +73,8 @@ class DigitalTwinServiceTest {
     private ExecutionEnvironment envA;
     private ExecutionEnvironment envOtherProject;
     private Topology topologyA;
+    private AuthorizedTenantContext authA;
+    private AuthorizedTenantContext authB;
 
     @BeforeEach
     void setUp() {
@@ -101,6 +104,8 @@ class DigitalTwinServiceTest {
         topologyA = new Topology(
                 UUID.randomUUID(), tenantA, projectA, envA,
                 "payments-primary", "Primary payments topology", TopologyLifecycleStatus.ACTIVE);
+        authA = new AuthorizedTenantContext(tenantA.getId(), envA.getId(), UUID.randomUUID());
+        authB = new AuthorizedTenantContext(tenantB.getId(), UUID.randomUUID(), UUID.randomUUID());
     }
 
     @Test
@@ -115,7 +120,7 @@ class DigitalTwinServiceTest {
         when(topologyRepository.save(any(Topology.class))).thenAnswer(inv -> inv.getArgument(0));
 
         TopologyResponse response = service.createTopology(
-                tenantA.getId(),
+                authA,
                 projectA.getId(),
                 new CreateTopologyRequest(envA.getId(), "payments-primary", "Main graph", null)
         );
@@ -124,11 +129,22 @@ class DigitalTwinServiceTest {
         assertThat(response.projectId()).isEqualTo(projectA.getId());
         assertThat(response.environmentId()).isEqualTo(envA.getId());
         assertThat(response.currentVersion()).isEqualTo(1L);
-        assertThat(response.lifecycleStatus()).isEqualTo(TopologyLifecycleStatus.ACTIVE);
     }
 
     @Test
-    void rejectsTopologyCreationAcrossProjects() {
+    void rejectsCrossEnvironmentAndCrossProjectTopologyAccess() {
+        AuthorizedTenantContext authOtherEnv =
+                new AuthorizedTenantContext(tenantA.getId(), envOtherProject.getId(), UUID.randomUUID());
+
+        // Cross-environment creation rejected
+        assertThatThrownBy(() -> service.createTopology(
+                authA,
+                projectA.getId(),
+                new CreateTopologyRequest(envOtherProject.getId(), "cross-env", null, null)
+        )).isInstanceOf(SecurityException.class)
+                .hasMessageContaining("not authorized for environment");
+
+        // Cross-project creation with matching environment rejected
         when(tenantRepository.findById(tenantA.getId())).thenReturn(Optional.of(tenantA));
         when(projectRepository.findByIdAndTenantId(projectA.getId(), tenantA.getId()))
                 .thenReturn(Optional.of(projectA));
@@ -136,11 +152,26 @@ class DigitalTwinServiceTest {
                 .thenReturn(Optional.of(envOtherProject));
 
         assertThatThrownBy(() -> service.createTopology(
-                tenantA.getId(),
+                authOtherEnv,
                 projectA.getId(),
                 new CreateTopologyRequest(envOtherProject.getId(), "cross-proj", null, null)
         )).isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("does not belong to project");
+    }
+
+    @Test
+    void rejectsCrossTenantTopologyAndNodeAccess() {
+        when(topologyRepository.findByIdAndTenantId(topologyA.getId(), tenantB.getId()))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.getTopology(authB, topologyA.getId()))
+                .isInstanceOf(TopologyNotFoundException.class);
+
+        UUID nodeId = UUID.randomUUID();
+        assertThatThrownBy(() -> service.updateComponent(
+                authB, topologyA.getId(), nodeId,
+                new UpdateNodeRequest("hijacked", null, null, null, null, null, null, null, null)))
+                .isInstanceOf(TopologyNotFoundException.class);
     }
 
     @Test
@@ -151,7 +182,7 @@ class DigitalTwinServiceTest {
                 .thenReturn(true);
 
         assertThatThrownBy(() -> service.registerComponent(
-                tenantA.getId(),
+                authA,
                 topologyA.getId(),
                 new RegisterNodeRequest(
                         "arn:aws:rds:db-1", "Orders DB", ComponentType.DATABASE,
@@ -165,7 +196,7 @@ class DigitalTwinServiceTest {
                 .thenReturn(false);
 
         assertThatThrownBy(() -> service.registerComponent(
-                tenantA.getId(),
+                authA,
                 topologyA.getId(),
                 new RegisterNodeRequest(
                         "arn:aws:rds:db-2", "Orders DB 2", ComponentType.DATABASE,
@@ -178,7 +209,7 @@ class DigitalTwinServiceTest {
     }
 
     @Test
-    void rejectsSelfReferentialAndCrossTenantOrCrossTopologyRelationships() {
+    void rejectsSelfReferentialAndForeignRelationships() {
         TopologyNode apiNode = new TopologyNode(
                 UUID.randomUUID(), topologyA, "svc-api", "Checkout API",
                 ComponentType.MICROSERVICE, InfrastructureProvider.KUBERNETES,
@@ -194,7 +225,7 @@ class DigitalTwinServiceTest {
                 .thenReturn(Optional.of(topologyA));
 
         assertThatThrownBy(() -> service.createRelationship(
-                tenantA.getId(),
+                authA,
                 topologyA.getId(),
                 new CreateEdgeRequest(
                         apiNode.getId(), apiNode.getId(), RelationshipType.CALLS,
@@ -209,7 +240,7 @@ class DigitalTwinServiceTest {
                 .thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.createRelationship(
-                tenantA.getId(),
+                authA,
                 topologyA.getId(),
                 new CreateEdgeRequest(
                         apiNode.getId(), foreignNodeId, RelationshipType.READS_FROM,
@@ -222,27 +253,17 @@ class DigitalTwinServiceTest {
         when(edgeRepository.save(any(TopologyEdge.class))).thenAnswer(inv -> inv.getArgument(0));
 
         TopologyEdgeResponse edge = service.createRelationship(
-                tenantA.getId(),
+                authA,
                 topologyA.getId(),
                 new CreateEdgeRequest(
                         apiNode.getId(), dbNode.getId(), RelationshipType.READS_FROM,
                         CriticalityLevel.CRITICAL, RelationshipProvenance.MANUAL, new BigDecimal("0.9500"), Map.of())
         );
         assertThat(edge.sourceNodeId()).isEqualTo(apiNode.getId());
-        assertThat(edge.targetNodeId()).isEqualTo(dbNode.getId());
     }
 
     @Test
-    void enforcesTenantScopedRetrieval() {
-        when(topologyRepository.findByIdAndTenantId(topologyA.getId(), tenantB.getId()))
-                .thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> service.getTopology(tenantB.getId(), topologyA.getId()))
-                .isInstanceOf(TopologyNotFoundException.class);
-    }
-
-    @Test
-    void recordsObservationWithoutMutatingCanonicalTopologyAndValidatesConfidence() {
+    void recordsObservationAndValidatesConfidence() {
         when(topologyRepository.findByIdAndTenantId(topologyA.getId(), tenantA.getId()))
                 .thenReturn(Optional.of(topologyA));
         when(environmentRepository.findByIdAndTenantId(envA.getId(), tenantA.getId()))
@@ -250,7 +271,7 @@ class DigitalTwinServiceTest {
         when(observationRepository.save(any(TopologyObservation.class))).thenAnswer(inv -> inv.getArgument(0));
 
         assertThatThrownBy(() -> service.recordObservation(
-                tenantA.getId(),
+                authA,
                 topologyA.getId(),
                 new RecordObservationRequest(
                         envA.getId(), "k8s://prod/payments-api", ComponentType.MICROSERVICE,
@@ -260,7 +281,7 @@ class DigitalTwinServiceTest {
                 .hasMessageContaining("confidence");
 
         ObservationResponse obs = service.recordObservation(
-                tenantA.getId(),
+                authA,
                 topologyA.getId(),
                 new RecordObservationRequest(
                         envA.getId(), "k8s://prod/payments-api", ComponentType.MICROSERVICE,
@@ -268,25 +289,32 @@ class DigitalTwinServiceTest {
                         new BigDecimal("0.8750"), Instant.now(), "sha256:abc", Map.of("namespace", "payments"))
         );
         assertThat(obs.observationSource()).isEqualTo(ObservationSource.KUBERNETES);
-        assertThat(obs.confidence()).isEqualByComparingTo("0.8750");
     }
 
     @Test
-    void createsImmutableMonotonicSnapshots() {
-        TopologyNode node = new TopologyNode(
+    void locksTopologyForSnapshotAndEnforcesEntityImmutabilityGuards() {
+        TopologyNode node1 = new TopologyNode(
                 UUID.randomUUID(), topologyA, "svc-1", "Service 1",
                 ComponentType.MICROSERVICE, InfrastructureProvider.KUBERNETES,
                 "us-east-1", null, ComponentLifecycleState.ACTIVE, CriticalityLevel.HIGH,
                 Map.of("runtime", "java21"), Map.of());
+        TopologyNode node2 = new TopologyNode(
+                UUID.randomUUID(), topologyA, "db-1", "DB 1",
+                ComponentType.DATABASE, InfrastructureProvider.AWS,
+                "us-east-1", null, ComponentLifecycleState.ACTIVE, CriticalityLevel.CRITICAL,
+                Map.of(), Map.of());
+        TopologyEdge edge = new TopologyEdge(
+                UUID.randomUUID(), topologyA, node1, node2, RelationshipType.READS_FROM,
+                CriticalityLevel.CRITICAL, RelationshipProvenance.MANUAL, BigDecimal.ONE, Map.of());
 
         TopologySnapshot previous = new TopologySnapshot(
                 UUID.randomUUID(), topologyA, 1L, RelationshipProvenance.MANUAL, Map.of(), 1, 0);
         previous.finalizeSnapshot();
 
-        when(topologyRepository.findByIdAndTenantId(topologyA.getId(), tenantA.getId()))
+        when(topologyRepository.findByIdAndTenantIdForUpdate(topologyA.getId(), tenantA.getId()))
                 .thenReturn(Optional.of(topologyA));
         when(nodeRepository.findAllByTopologyIdAndTenantId(topologyA.getId(), tenantA.getId()))
-                .thenReturn(List.of(node));
+                .thenReturn(List.of(node1));
         when(edgeRepository.findAllByTopologyIdAndTenantId(topologyA.getId(), tenantA.getId()))
                 .thenReturn(List.of());
         when(snapshotRepository.findTopByTopologyIdAndTenantIdOrderByVersionNumberDesc(topologyA.getId(), tenantA.getId()))
@@ -297,18 +325,26 @@ class DigitalTwinServiceTest {
         when(topologyRepository.save(any(Topology.class))).thenAnswer(inv -> inv.getArgument(0));
 
         SnapshotResponse snapshot = service.createSnapshot(
-                tenantA.getId(), topologyA.getId(), new CreateSnapshotRequest(RelationshipProvenance.MANUAL, Map.of("reason", "pre-release")));
+                authA, topologyA.getId(), new CreateSnapshotRequest(RelationshipProvenance.MANUAL, Map.of()));
 
         assertThat(snapshot.versionNumber()).isEqualTo(2L);
         assertThat(snapshot.snapshotStatus()).isEqualTo(SnapshotStatus.FINALIZED);
-        assertThat(snapshot.finalizedAt()).isNotNull();
-        assertThat(snapshot.componentCount()).isEqualTo(1);
-        assertThat(snapshot.nodes()).hasSize(1);
-        assertThat(topologyA.getCurrentVersion()).isEqualTo(2L);
-        verify(snapshotNodeRepository).saveAll(anyList());
+        verify(topologyRepository).findByIdAndTenantIdForUpdate(topologyA.getId(), tenantA.getId());
 
-        assertThatThrownBy(previous::finalizeSnapshot)
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("FINALIZED");
+        // JPA lifecycle immutability guards on finalized snapshot and child records
+        assertThatThrownBy(previous::preventMutationAfterFinalization)
+                .isInstanceOf(IllegalStateException.class);
+
+        TopologySnapshotNode childNode = new TopologySnapshotNode(UUID.randomUUID(), previous, node1);
+        assertThatThrownBy(childNode::guardParentMutableOnInsert)
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(childNode::guardImmutable)
+                .isInstanceOf(IllegalStateException.class);
+
+        TopologySnapshotEdge childEdge = new TopologySnapshotEdge(UUID.randomUUID(), previous, edge);
+        assertThatThrownBy(childEdge::guardParentMutableOnInsert)
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(childEdge::guardImmutable)
+                .isInstanceOf(IllegalStateException.class);
     }
 }

@@ -8,6 +8,9 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreRemove;
+import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 
 import java.math.BigDecimal;
@@ -68,6 +71,20 @@ public class TopologySnapshotEdge {
         this.criticality = edge.getCriticality();
         this.provenance = edge.getProvenance();
         this.confidenceScore = edge.getConfidenceScore();
+    }
+
+    @PrePersist
+    void guardParentMutableOnInsert() {
+        if (snapshot != null && snapshot.getSnapshotStatus() == SnapshotStatus.FINALIZED) {
+            throw new IllegalStateException(
+                    "Cannot add edges to FINALIZED snapshot " + snapshot.getId());
+        }
+    }
+
+    @PreUpdate
+    @PreRemove
+    void guardImmutable() {
+        throw new IllegalStateException("Snapshot edge records are immutable");
     }
 
     public UUID getId() {

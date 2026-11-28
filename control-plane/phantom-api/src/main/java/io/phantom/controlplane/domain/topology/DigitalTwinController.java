@@ -1,5 +1,7 @@
 package io.phantom.controlplane.domain.topology;
 
+import io.phantom.controlplane.domain.topology.DigitalTwinAuthorizationService.AuthorizedTenantContext;
+import io.phantom.controlplane.domain.topology.DigitalTwinAuthorizationService.DigitalTwinAuthException;
 import io.phantom.controlplane.domain.topology.DigitalTwinContracts.ApiErrorResponse;
 import io.phantom.controlplane.domain.topology.DigitalTwinContracts.CreateEdgeRequest;
 import io.phantom.controlplane.domain.topology.DigitalTwinContracts.CreateSnapshotRequest;
@@ -12,6 +14,7 @@ import io.phantom.controlplane.domain.topology.DigitalTwinContracts.TopologyEdge
 import io.phantom.controlplane.domain.topology.DigitalTwinContracts.TopologyNodeResponse;
 import io.phantom.controlplane.domain.topology.DigitalTwinContracts.TopologyResponse;
 import io.phantom.controlplane.domain.topology.DigitalTwinContracts.UpdateNodeRequest;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -36,8 +39,8 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Tenant-scoped REST API for PHANTOM Digital Twin topologies, components,
- * relationships, observations, and immutable snapshots.
+ * Authenticated, tenant-authorized REST API for PHANTOM Digital Twin topologies,
+ * components, relationships, observations, and immutable snapshots.
  */
 @RestController
 @RequestMapping("/api/v1")
@@ -45,9 +48,14 @@ public class DigitalTwinController {
 
     public static final String TENANT_HEADER = "X-Phantom-Tenant-Id";
 
+    private final DigitalTwinAuthorizationService authorizationService;
     private final DigitalTwinService digitalTwinService;
 
-    public DigitalTwinController(DigitalTwinService digitalTwinService) {
+    public DigitalTwinController(
+            DigitalTwinAuthorizationService authorizationService,
+            DigitalTwinService digitalTwinService
+    ) {
+        this.authorizationService = authorizationService;
         this.digitalTwinService = digitalTwinService;
     }
 
@@ -57,28 +65,34 @@ public class DigitalTwinController {
             produces = MediaType.APPLICATION_JSON_VALUE
     )
     public ResponseEntity<TopologyResponse> createTopology(
-            @RequestHeader(TENANT_HEADER) UUID tenantId,
+            HttpServletRequest httpRequest,
+            @RequestHeader(value = TENANT_HEADER, required = false) UUID tenantId,
             @PathVariable("projectId") UUID projectId,
             @Valid @RequestBody CreateTopologyRequest request
     ) {
+        AuthorizedTenantContext auth = authorizationService.authorize(httpRequest, tenantId);
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(digitalTwinService.createTopology(tenantId, projectId, request));
+                .body(digitalTwinService.createTopology(auth, projectId, request));
     }
 
     @GetMapping(value = "/projects/{projectId}/topologies", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<List<TopologyResponse>> listProjectTopologies(
-            @RequestHeader(TENANT_HEADER) UUID tenantId,
+            HttpServletRequest httpRequest,
+            @RequestHeader(value = TENANT_HEADER, required = false) UUID tenantId,
             @PathVariable("projectId") UUID projectId
     ) {
-        return ResponseEntity.ok(digitalTwinService.listProjectTopologies(tenantId, projectId));
+        AuthorizedTenantContext auth = authorizationService.authorize(httpRequest, tenantId);
+        return ResponseEntity.ok(digitalTwinService.listProjectTopologies(auth, projectId));
     }
 
     @GetMapping(value = "/topologies/{topologyId}", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<TopologyResponse> getTopology(
-            @RequestHeader(TENANT_HEADER) UUID tenantId,
+            HttpServletRequest httpRequest,
+            @RequestHeader(value = TENANT_HEADER, required = false) UUID tenantId,
             @PathVariable("topologyId") UUID topologyId
     ) {
-        return ResponseEntity.ok(digitalTwinService.getTopology(tenantId, topologyId));
+        AuthorizedTenantContext auth = authorizationService.authorize(httpRequest, tenantId);
+        return ResponseEntity.ok(digitalTwinService.getTopology(auth, topologyId));
     }
 
     @PostMapping(
@@ -87,20 +101,24 @@ public class DigitalTwinController {
             produces = MediaType.APPLICATION_JSON_VALUE
     )
     public ResponseEntity<TopologyNodeResponse> registerNode(
-            @RequestHeader(TENANT_HEADER) UUID tenantId,
+            HttpServletRequest httpRequest,
+            @RequestHeader(value = TENANT_HEADER, required = false) UUID tenantId,
             @PathVariable("topologyId") UUID topologyId,
             @Valid @RequestBody RegisterNodeRequest request
     ) {
+        AuthorizedTenantContext auth = authorizationService.authorize(httpRequest, tenantId);
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(digitalTwinService.registerComponent(tenantId, topologyId, request));
+                .body(digitalTwinService.registerComponent(auth, topologyId, request));
     }
 
     @GetMapping(value = "/topologies/{topologyId}/nodes", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<List<TopologyNodeResponse>> listNodes(
-            @RequestHeader(TENANT_HEADER) UUID tenantId,
+            HttpServletRequest httpRequest,
+            @RequestHeader(value = TENANT_HEADER, required = false) UUID tenantId,
             @PathVariable("topologyId") UUID topologyId
     ) {
-        return ResponseEntity.ok(digitalTwinService.listComponents(tenantId, topologyId));
+        AuthorizedTenantContext auth = authorizationService.authorize(httpRequest, tenantId);
+        return ResponseEntity.ok(digitalTwinService.listComponents(auth, topologyId));
     }
 
     @PatchMapping(
@@ -109,12 +127,14 @@ public class DigitalTwinController {
             produces = MediaType.APPLICATION_JSON_VALUE
     )
     public ResponseEntity<TopologyNodeResponse> updateNode(
-            @RequestHeader(TENANT_HEADER) UUID tenantId,
+            HttpServletRequest httpRequest,
+            @RequestHeader(value = TENANT_HEADER, required = false) UUID tenantId,
             @PathVariable("topologyId") UUID topologyId,
             @PathVariable("nodeId") UUID nodeId,
             @Valid @RequestBody UpdateNodeRequest request
     ) {
-        return ResponseEntity.ok(digitalTwinService.updateComponent(tenantId, topologyId, nodeId, request));
+        AuthorizedTenantContext auth = authorizationService.authorize(httpRequest, tenantId);
+        return ResponseEntity.ok(digitalTwinService.updateComponent(auth, topologyId, nodeId, request));
     }
 
     @PostMapping(
@@ -123,29 +143,35 @@ public class DigitalTwinController {
             produces = MediaType.APPLICATION_JSON_VALUE
     )
     public ResponseEntity<TopologyEdgeResponse> createEdge(
-            @RequestHeader(TENANT_HEADER) UUID tenantId,
+            HttpServletRequest httpRequest,
+            @RequestHeader(value = TENANT_HEADER, required = false) UUID tenantId,
             @PathVariable("topologyId") UUID topologyId,
             @Valid @RequestBody CreateEdgeRequest request
     ) {
+        AuthorizedTenantContext auth = authorizationService.authorize(httpRequest, tenantId);
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(digitalTwinService.createRelationship(tenantId, topologyId, request));
+                .body(digitalTwinService.createRelationship(auth, topologyId, request));
     }
 
     @GetMapping(value = "/topologies/{topologyId}/edges", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<List<TopologyEdgeResponse>> listEdges(
-            @RequestHeader(TENANT_HEADER) UUID tenantId,
+            HttpServletRequest httpRequest,
+            @RequestHeader(value = TENANT_HEADER, required = false) UUID tenantId,
             @PathVariable("topologyId") UUID topologyId
     ) {
-        return ResponseEntity.ok(digitalTwinService.listRelationships(tenantId, topologyId));
+        AuthorizedTenantContext auth = authorizationService.authorize(httpRequest, tenantId);
+        return ResponseEntity.ok(digitalTwinService.listRelationships(auth, topologyId));
     }
 
     @DeleteMapping(value = "/topologies/{topologyId}/edges/{edgeId}")
     public ResponseEntity<Void> removeEdge(
-            @RequestHeader(TENANT_HEADER) UUID tenantId,
+            HttpServletRequest httpRequest,
+            @RequestHeader(value = TENANT_HEADER, required = false) UUID tenantId,
             @PathVariable("topologyId") UUID topologyId,
             @PathVariable("edgeId") UUID edgeId
     ) {
-        digitalTwinService.removeRelationship(tenantId, topologyId, edgeId);
+        AuthorizedTenantContext auth = authorizationService.authorize(httpRequest, tenantId);
+        digitalTwinService.removeRelationship(auth, topologyId, edgeId);
         return ResponseEntity.noContent().build();
     }
 
@@ -155,20 +181,24 @@ public class DigitalTwinController {
             produces = MediaType.APPLICATION_JSON_VALUE
     )
     public ResponseEntity<ObservationResponse> recordObservation(
-            @RequestHeader(TENANT_HEADER) UUID tenantId,
+            HttpServletRequest httpRequest,
+            @RequestHeader(value = TENANT_HEADER, required = false) UUID tenantId,
             @PathVariable("topologyId") UUID topologyId,
             @Valid @RequestBody RecordObservationRequest request
     ) {
+        AuthorizedTenantContext auth = authorizationService.authorize(httpRequest, tenantId);
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(digitalTwinService.recordObservation(tenantId, topologyId, request));
+                .body(digitalTwinService.recordObservation(auth, topologyId, request));
     }
 
     @GetMapping(value = "/topologies/{topologyId}/observations", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<List<ObservationResponse>> listObservations(
-            @RequestHeader(TENANT_HEADER) UUID tenantId,
+            HttpServletRequest httpRequest,
+            @RequestHeader(value = TENANT_HEADER, required = false) UUID tenantId,
             @PathVariable("topologyId") UUID topologyId
     ) {
-        return ResponseEntity.ok(digitalTwinService.listObservations(tenantId, topologyId));
+        AuthorizedTenantContext auth = authorizationService.authorize(httpRequest, tenantId);
+        return ResponseEntity.ok(digitalTwinService.listObservations(auth, topologyId));
     }
 
     @PostMapping(
@@ -177,29 +207,47 @@ public class DigitalTwinController {
             produces = MediaType.APPLICATION_JSON_VALUE
     )
     public ResponseEntity<SnapshotResponse> createSnapshot(
-            @RequestHeader(TENANT_HEADER) UUID tenantId,
+            HttpServletRequest httpRequest,
+            @RequestHeader(value = TENANT_HEADER, required = false) UUID tenantId,
             @PathVariable("topologyId") UUID topologyId,
             @Valid @RequestBody(required = false) CreateSnapshotRequest request
     ) {
+        AuthorizedTenantContext auth = authorizationService.authorize(httpRequest, tenantId);
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(digitalTwinService.createSnapshot(tenantId, topologyId, request));
+                .body(digitalTwinService.createSnapshot(auth, topologyId, request));
     }
 
     @GetMapping(value = "/topologies/{topologyId}/snapshots", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<List<SnapshotResponse>> listSnapshots(
-            @RequestHeader(TENANT_HEADER) UUID tenantId,
+            HttpServletRequest httpRequest,
+            @RequestHeader(value = TENANT_HEADER, required = false) UUID tenantId,
             @PathVariable("topologyId") UUID topologyId
     ) {
-        return ResponseEntity.ok(digitalTwinService.listSnapshots(tenantId, topologyId));
+        AuthorizedTenantContext auth = authorizationService.authorize(httpRequest, tenantId);
+        return ResponseEntity.ok(digitalTwinService.listSnapshots(auth, topologyId));
     }
 
     @GetMapping(value = "/topologies/{topologyId}/snapshots/{snapshotId}", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<SnapshotResponse> getSnapshot(
-            @RequestHeader(TENANT_HEADER) UUID tenantId,
+            HttpServletRequest httpRequest,
+            @RequestHeader(value = TENANT_HEADER, required = false) UUID tenantId,
             @PathVariable("topologyId") UUID topologyId,
             @PathVariable("snapshotId") UUID snapshotId
     ) {
-        return ResponseEntity.ok(digitalTwinService.getSnapshot(tenantId, topologyId, snapshotId));
+        AuthorizedTenantContext auth = authorizationService.authorize(httpRequest, tenantId);
+        return ResponseEntity.ok(digitalTwinService.getSnapshot(auth, topologyId, snapshotId));
+    }
+
+    @ExceptionHandler(DigitalTwinAuthException.class)
+    public ResponseEntity<ApiErrorResponse> handleUnauthorized(DigitalTwinAuthException ex) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(new ApiErrorResponse("UNAUTHORIZED", ex.getMessage(), Instant.now()));
+    }
+
+    @ExceptionHandler(SecurityException.class)
+    public ResponseEntity<ApiErrorResponse> handleForbidden(SecurityException ex) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(new ApiErrorResponse("FORBIDDEN", ex.getMessage(), Instant.now()));
     }
 
     @ExceptionHandler(TopologyNotFoundException.class)

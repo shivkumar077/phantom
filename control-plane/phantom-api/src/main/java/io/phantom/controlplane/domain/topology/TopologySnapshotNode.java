@@ -8,6 +8,9 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreRemove;
+import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 
 import java.util.Objects;
@@ -80,6 +83,20 @@ public class TopologySnapshotNode {
         this.lifecycleState = node.getLifecycleState();
         this.criticality = node.getCriticality();
         this.metadataDigest = TopologyMetadataSanitizer.digest(node.getMetadata());
+    }
+
+    @PrePersist
+    void guardParentMutableOnInsert() {
+        if (snapshot != null && snapshot.getSnapshotStatus() == SnapshotStatus.FINALIZED) {
+            throw new IllegalStateException(
+                    "Cannot add nodes to FINALIZED snapshot " + snapshot.getId());
+        }
+    }
+
+    @PreUpdate
+    @PreRemove
+    void guardImmutable() {
+        throw new IllegalStateException("Snapshot node records are immutable");
     }
 
     public UUID getId() {

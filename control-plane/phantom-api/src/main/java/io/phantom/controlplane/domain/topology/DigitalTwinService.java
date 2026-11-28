@@ -6,6 +6,7 @@ import io.phantom.controlplane.domain.project.Project;
 import io.phantom.controlplane.domain.project.ProjectRepository;
 import io.phantom.controlplane.domain.tenant.Tenant;
 import io.phantom.controlplane.domain.tenant.TenantRepository;
+import io.phantom.controlplane.domain.topology.DigitalTwinAuthorizationService.AuthorizedTenantContext;
 import io.phantom.controlplane.domain.topology.DigitalTwinContracts.CreateEdgeRequest;
 import io.phantom.controlplane.domain.topology.DigitalTwinContracts.CreateSnapshotRequest;
 import io.phantom.controlplane.domain.topology.DigitalTwinContracts.CreateTopologyRequest;
@@ -29,7 +30,8 @@ import java.util.UUID;
 /**
  * Transactional domain service managing PHANTOM's Digital Twin topologies, components,
  * relationships, immutable snapshots, and separated infrastructure observations.
- * All operations enforce strict tenant, project, and environment ownership boundaries.
+ * Every operation requires a verified {@link AuthorizedTenantContext} and enforces
+ * tenant, project, and environment ownership boundaries.
  */
 @Service
 public class DigitalTwinService {
@@ -70,19 +72,26 @@ public class DigitalTwinService {
     }
 
     @Transactional
-    public TopologyResponse createTopology(UUID tenantId, UUID projectId, CreateTopologyRequest request) {
-        Objects.requireNonNull(tenantId, "tenantId must not be null");
+    public TopologyResponse createTopology(
+            AuthorizedTenantContext auth,
+            UUID projectId,
+            CreateTopologyRequest request
+    ) {
+        Objects.requireNonNull(auth, "auth must not be null");
         Objects.requireNonNull(projectId, "projectId must not be null");
         Objects.requireNonNull(request, "request must not be null");
 
-        Tenant tenant = tenantRepository.findById(tenantId)
-                .orElseThrow(() -> new TopologyNotFoundException("Tenant not found: " + tenantId));
-        Project project = projectRepository.findByIdAndTenantId(projectId, tenantId)
+        auth.requireEnvironmentAccess(request.environmentId());
+
+        Tenant tenant = tenantRepository.findById(auth.tenantId())
+                .orElseThrow(() -> new TopologyNotFoundException("Tenant not found: " + auth.tenantId()));
+        Project project = projectRepository.findByIdAndTenantId(projectId, auth.tenantId())
                 .orElseThrow(() -> new TopologyNotFoundException(
-                        "Project " + projectId + " not found for tenant " + tenantId));
-        ExecutionEnvironment environment = environmentRepository.findByIdAndTenantId(request.environmentId(), tenantId)
+                        "Project " + projectId + " not found for tenant " + auth.tenantId()));
+        ExecutionEnvironment environment = environmentRepository
+                .findByIdAndTenantId(request.environmentId(), auth.tenantId())
                 .orElseThrow(() -> new TopologyNotFoundException(
-                        "Environment " + request.environmentId() + " not found for tenant " + tenantId));
+                        "Environment " + request.environmentId() + " not found for tenant " + auth.tenantId()));
 
         if (!Objects.equals(environment.getProject().getId(), project.getId())) {
             throw new IllegalArgumentException(
@@ -111,25 +120,32 @@ public class DigitalTwinService {
     }
 
     @Transactional(readOnly = true)
-    public TopologyResponse getTopology(UUID tenantId, UUID topologyId) {
-        Topology topology = requireTenantTopology(tenantId, topologyId);
+    public TopologyResponse getTopology(AuthorizedTenantContext auth, UUID topologyId) {
+        Topology topology = requireAuthorizedTopology(auth, topologyId);
         return toTopologyResponse(topology);
     }
 
     @Transactional(readOnly = true)
-    public List<TopologyResponse> listProjectTopologies(UUID tenantId, UUID projectId) {
-        if (projectRepository.findByIdAndTenantId(projectId, tenantId).isEmpty()) {
-            throw new TopologyNotFoundException("Project " + projectId + " not found for tenant " + tenantId);
+    public List<TopologyResponse> listProjectTopologies(AuthorizedTenantContext auth, UUID projectId) {
+        Objects.requireNonNull(auth, "auth must not be null");
+        if (projectRepository.findByIdAndTenantId(projectId, auth.tenantId()).isEmpty()) {
+            throw new TopologyNotFoundException(
+                    "Project " + projectId + " not found for tenant " + auth.tenantId());
         }
-        return topologyRepository.findAllByTenantIdAndProjectId(tenantId, projectId).stream()
+        return topologyRepository.findAllByTenantIdAndProjectId(auth.tenantId(), projectId).stream()
+                .filter(t -> Objects.equals(t.getEnvironment().getId(), auth.environmentId()))
                 .map(DigitalTwinService::toTopologyResponse)
                 .toList();
     }
 
     @Transactional
-    public TopologyNodeResponse registerComponent(UUID tenantId, UUID topologyId, RegisterNodeRequest request) {
+    public TopologyNodeResponse registerComponent(
+            AuthorizedTenantContext auth,
+            UUID topologyId,
+            RegisterNodeRequest request
+    ) {
         Objects.requireNonNull(request, "request must not be null");
-        Topology topology = requireTenantTopology(tenantId, topologyId);
+        Topology topology = requireAuthorizedTopology(auth, topologyId);
 
         String extId = request.externalResourceId().trim();
         if (nodeRepository.existsByTopologyIdAndExternalResourceId(topologyId, extId)) {
@@ -156,16 +172,17 @@ public class DigitalTwinService {
 
     @Transactional
     public TopologyNodeResponse updateComponent(
-            UUID tenantId,
+            AuthorizedTenantContext auth,
             UUID topologyId,
             UUID nodeId,
             UpdateNodeRequest request
     ) {
         Objects.requireNonNull(request, "request must not be null");
-        requireTenantTopology(tenantId, topologyId);
-        TopologyNode node = nodeRepository.findByIdAndTopologyIdAndTenantId(nodeId, topologyId, tenantId)
+        requireAuthorizedTopology(auth, topologyId);
+        TopologyNode node = nodeRepository.findByIdAndTopologyIdAndTenantId(nodeId, topologyId, auth.tenantId())
                 .orElseThrow(() -> new TopologyNotFoundException(
-                        "Component " + nodeId + " not found in topology " + topologyId + " for tenant " + tenantId));
+                        "Component " + nodeId + " not found in topology " + topologyId
+                                + " for tenant " + auth.tenantId()));
 
         node.updateComponent(
                 request.displayName(),
@@ -182,32 +199,36 @@ public class DigitalTwinService {
     }
 
     @Transactional(readOnly = true)
-    public List<TopologyNodeResponse> listComponents(UUID tenantId, UUID topologyId) {
-        requireTenantTopology(tenantId, topologyId);
-        return nodeRepository.findAllByTopologyIdAndTenantId(topologyId, tenantId).stream()
+    public List<TopologyNodeResponse> listComponents(AuthorizedTenantContext auth, UUID topologyId) {
+        requireAuthorizedTopology(auth, topologyId);
+        return nodeRepository.findAllByTopologyIdAndTenantId(topologyId, auth.tenantId()).stream()
                 .map(DigitalTwinService::toNodeResponse)
                 .toList();
     }
 
     @Transactional
-    public TopologyEdgeResponse createRelationship(UUID tenantId, UUID topologyId, CreateEdgeRequest request) {
+    public TopologyEdgeResponse createRelationship(
+            AuthorizedTenantContext auth,
+            UUID topologyId,
+            CreateEdgeRequest request
+    ) {
         Objects.requireNonNull(request, "request must not be null");
-        Topology topology = requireTenantTopology(tenantId, topologyId);
+        Topology topology = requireAuthorizedTopology(auth, topologyId);
 
         if (Objects.equals(request.sourceNodeId(), request.targetNodeId())) {
             throw new IllegalArgumentException("Self-referential relationships are not permitted");
         }
 
         TopologyNode sourceNode = nodeRepository
-                .findByIdAndTopologyIdAndTenantId(request.sourceNodeId(), topologyId, tenantId)
+                .findByIdAndTopologyIdAndTenantId(request.sourceNodeId(), topologyId, auth.tenantId())
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Source component " + request.sourceNodeId()
-                                + " does not exist in topology " + topologyId + " for tenant " + tenantId));
+                                + " does not exist in topology " + topologyId + " for tenant " + auth.tenantId()));
         TopologyNode targetNode = nodeRepository
-                .findByIdAndTopologyIdAndTenantId(request.targetNodeId(), topologyId, tenantId)
+                .findByIdAndTopologyIdAndTenantId(request.targetNodeId(), topologyId, auth.tenantId())
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Target component " + request.targetNodeId()
-                                + " does not exist in topology " + topologyId + " for tenant " + tenantId));
+                                + " does not exist in topology " + topologyId + " for tenant " + auth.tenantId()));
 
         if (edgeRepository.existsByTopologyIdAndSourceNodeIdAndTargetNodeIdAndRelationshipType(
                 topologyId, sourceNode.getId(), targetNode.getId(), request.relationshipType())) {
@@ -231,33 +252,37 @@ public class DigitalTwinService {
     }
 
     @Transactional
-    public void removeRelationship(UUID tenantId, UUID topologyId, UUID edgeId) {
-        requireTenantTopology(tenantId, topologyId);
-        TopologyEdge edge = edgeRepository.findByIdAndTopologyIdAndTenantId(edgeId, topologyId, tenantId)
+    public void removeRelationship(AuthorizedTenantContext auth, UUID topologyId, UUID edgeId) {
+        requireAuthorizedTopology(auth, topologyId);
+        TopologyEdge edge = edgeRepository.findByIdAndTopologyIdAndTenantId(edgeId, topologyId, auth.tenantId())
                 .orElseThrow(() -> new TopologyNotFoundException(
-                        "Relationship " + edgeId + " not found in topology " + topologyId + " for tenant " + tenantId));
+                        "Relationship " + edgeId + " not found in topology " + topologyId
+                                + " for tenant " + auth.tenantId()));
         edgeRepository.delete(edge);
     }
 
     @Transactional(readOnly = true)
-    public List<TopologyEdgeResponse> listRelationships(UUID tenantId, UUID topologyId) {
-        requireTenantTopology(tenantId, topologyId);
-        return edgeRepository.findAllByTopologyIdAndTenantId(topologyId, tenantId).stream()
+    public List<TopologyEdgeResponse> listRelationships(AuthorizedTenantContext auth, UUID topologyId) {
+        requireAuthorizedTopology(auth, topologyId);
+        return edgeRepository.findAllByTopologyIdAndTenantId(topologyId, auth.tenantId()).stream()
                 .map(DigitalTwinService::toEdgeResponse)
                 .toList();
     }
 
     @Transactional
     public ObservationResponse recordObservation(
-            UUID tenantId,
+            AuthorizedTenantContext auth,
             UUID topologyId,
             RecordObservationRequest request
     ) {
         Objects.requireNonNull(request, "request must not be null");
-        Topology topology = requireTenantTopology(tenantId, topologyId);
-        ExecutionEnvironment environment = environmentRepository.findByIdAndTenantId(request.environmentId(), tenantId)
+        Topology topology = requireAuthorizedTopology(auth, topologyId);
+        auth.requireEnvironmentAccess(request.environmentId());
+
+        ExecutionEnvironment environment = environmentRepository
+                .findByIdAndTenantId(request.environmentId(), auth.tenantId())
                 .orElseThrow(() -> new TopologyNotFoundException(
-                        "Environment " + request.environmentId() + " not found for tenant " + tenantId));
+                        "Environment " + request.environmentId() + " not found for tenant " + auth.tenantId()));
 
         if (!Objects.equals(topology.getEnvironment().getId(), environment.getId())) {
             throw new IllegalArgumentException(
@@ -283,22 +308,39 @@ public class DigitalTwinService {
     }
 
     @Transactional(readOnly = true)
-    public List<ObservationResponse> listObservations(UUID tenantId, UUID topologyId) {
-        requireTenantTopology(tenantId, topologyId);
-        return observationRepository.findAllByTopologyIdAndTenantIdOrderByObservedAtDesc(topologyId, tenantId)
+    public List<ObservationResponse> listObservations(AuthorizedTenantContext auth, UUID topologyId) {
+        requireAuthorizedTopology(auth, topologyId);
+        return observationRepository
+                .findAllByTopologyIdAndTenantIdOrderByObservedAtDesc(topologyId, auth.tenantId())
                 .stream()
                 .map(DigitalTwinService::toObservationResponse)
                 .toList();
     }
 
+    /**
+     * Captures a consistent, immutable point-in-time snapshot of the topology.
+     * Acquires a PESSIMISTIC_WRITE lock on the parent {@link Topology} row so version
+     * allocation and node/edge reads are serialized across concurrent requests.
+     */
     @Transactional
-    public SnapshotResponse createSnapshot(UUID tenantId, UUID topologyId, CreateSnapshotRequest request) {
-        Topology topology = requireTenantTopology(tenantId, topologyId);
-        List<TopologyNode> nodes = nodeRepository.findAllByTopologyIdAndTenantId(topologyId, tenantId);
-        List<TopologyEdge> edges = edgeRepository.findAllByTopologyIdAndTenantId(topologyId, tenantId);
+    public SnapshotResponse createSnapshot(
+            AuthorizedTenantContext auth,
+            UUID topologyId,
+            CreateSnapshotRequest request
+    ) {
+        Objects.requireNonNull(auth, "auth must not be null");
+        Objects.requireNonNull(topologyId, "topologyId must not be null");
+
+        Topology topology = topologyRepository.findByIdAndTenantIdForUpdate(topologyId, auth.tenantId())
+                .orElseThrow(() -> new TopologyNotFoundException(
+                        "Topology " + topologyId + " not found for tenant " + auth.tenantId()));
+        auth.requireEnvironmentAccess(topology.getEnvironment().getId());
+
+        List<TopologyNode> nodes = nodeRepository.findAllByTopologyIdAndTenantId(topologyId, auth.tenantId());
+        List<TopologyEdge> edges = edgeRepository.findAllByTopologyIdAndTenantId(topologyId, auth.tenantId());
 
         long nextVersion = snapshotRepository
-                .findTopByTopologyIdAndTenantIdOrderByVersionNumberDesc(topologyId, tenantId)
+                .findTopByTopologyIdAndTenantIdOrderByVersionNumberDesc(topologyId, auth.tenantId())
                 .map(latest -> latest.getVersionNumber() + 1L)
                 .orElse(1L);
 
@@ -339,31 +381,36 @@ public class DigitalTwinService {
     }
 
     @Transactional(readOnly = true)
-    public SnapshotResponse getSnapshot(UUID tenantId, UUID topologyId, UUID snapshotId) {
-        requireTenantTopology(tenantId, topologyId);
-        TopologySnapshot snapshot = snapshotRepository.findByIdAndTopologyIdAndTenantId(snapshotId, topologyId, tenantId)
+    public SnapshotResponse getSnapshot(AuthorizedTenantContext auth, UUID topologyId, UUID snapshotId) {
+        requireAuthorizedTopology(auth, topologyId);
+        TopologySnapshot snapshot = snapshotRepository
+                .findByIdAndTopologyIdAndTenantId(snapshotId, topologyId, auth.tenantId())
                 .orElseThrow(() -> new TopologyNotFoundException(
-                        "Snapshot " + snapshotId + " not found in topology " + topologyId + " for tenant " + tenantId));
+                        "Snapshot " + snapshotId + " not found in topology " + topologyId
+                                + " for tenant " + auth.tenantId()));
         List<TopologySnapshotNode> nodes = snapshotNodeRepository.findAllBySnapshotId(snapshot.getId());
         List<TopologySnapshotEdge> edges = snapshotEdgeRepository.findAllBySnapshotId(snapshot.getId());
         return toSnapshotResponse(snapshot, nodes, edges);
     }
 
     @Transactional(readOnly = true)
-    public List<SnapshotResponse> listSnapshots(UUID tenantId, UUID topologyId) {
-        requireTenantTopology(tenantId, topologyId);
-        return snapshotRepository.findAllByTopologyIdAndTenantIdOrderByVersionNumberDesc(topologyId, tenantId)
+    public List<SnapshotResponse> listSnapshots(AuthorizedTenantContext auth, UUID topologyId) {
+        requireAuthorizedTopology(auth, topologyId);
+        return snapshotRepository
+                .findAllByTopologyIdAndTenantIdOrderByVersionNumberDesc(topologyId, auth.tenantId())
                 .stream()
                 .map(s -> toSnapshotResponse(s, List.of(), List.of()))
                 .toList();
     }
 
-    private Topology requireTenantTopology(UUID tenantId, UUID topologyId) {
-        Objects.requireNonNull(tenantId, "tenantId must not be null");
+    private Topology requireAuthorizedTopology(AuthorizedTenantContext auth, UUID topologyId) {
+        Objects.requireNonNull(auth, "auth must not be null");
         Objects.requireNonNull(topologyId, "topologyId must not be null");
-        return topologyRepository.findByIdAndTenantId(topologyId, tenantId)
+        Topology topology = topologyRepository.findByIdAndTenantId(topologyId, auth.tenantId())
                 .orElseThrow(() -> new TopologyNotFoundException(
-                        "Topology " + topologyId + " not found for tenant " + tenantId));
+                        "Topology " + topologyId + " not found for tenant " + auth.tenantId()));
+        auth.requireEnvironmentAccess(topology.getEnvironment().getId());
+        return topology;
     }
 
     private static TopologyResponse toTopologyResponse(Topology topology) {

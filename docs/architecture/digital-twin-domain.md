@@ -46,19 +46,22 @@ erDiagram
 
 ---
 
-## 4. Tenant Isolation & Invariants
+## 4. Tenant Authentication, Authorization & Invariants
 
-1. **Composite Foreign Keys:** `topologies`, `topology_nodes`, `topology_edges`, `topology_snapshots`, and `topology_observations` use composite foreign keys referencing `(id, tenant_id)` and `(id, project_id, environment_id, tenant_id)` so cross-tenant or cross-project/environment references are rejected at both the application and PostgreSQL levels.
-2. **Tenant-Scoped Queries:** All repository queries filter explicitly by `tenantId`. Requests missing `X-Phantom-Tenant-Id` fail closed with `400 Bad Request`.
-3. **Secret Hygiene:** `TopologyMetadataSanitizer` rejects keys/values matching passwords, tokens, private keys, or database connection strings (`jdbc:`, `postgres://`, etc.).
+1. **Authenticated Principal & Header Semantics:** `X-Phantom-Tenant-Id` is treated strictly as a **tenant-selection input**, never as proof of authorization. Every Digital Twin endpoint authenticates the caller via `DigitalTwinAuthorizationService` using the platform's existing mTLS X.509 `Connector` certificate infrastructure (`ConnectorRepository`), failing closed with `401 Unauthorized` on missing/expired/unregistered/revoked certificates and `403 Forbidden` if `X-Phantom-Tenant-Id` is missing, does not match the authenticated connector's `tenantId`, or if the caller attempts cross-environment access (`environmentId` mismatch).
+   - **Current Limitation:** PHANTOM does not yet include an end-user OIDC/JWT or user-tenant-membership subsystem. Until user authentication is added in a future milestone, Digital Twin APIs are authorized exclusively for enrolled mTLS connector principals.
+2. **Composite Foreign Keys (Database Level):** `topologies`, `topology_nodes`, `topology_edges`, `topology_snapshots`, and `topology_observations` use composite foreign keys referencing `(id, tenant_id)` and `(id, project_id, environment_id, tenant_id)` so cross-tenant or cross-project/environment references are rejected in PostgreSQL.
+3. **Secret Hygiene:** `TopologyMetadataSanitizer` rejects keys/values matching passwords, tokens, private keys, or database connection strings (`jdbc:`, `postgres://`, etc.). `V6__harden_digital_twin_integrity.sql` adds PostgreSQL `CHECK (jsonb_typeof(...) = 'object')` and non-blank text checks.
 
 ---
 
-## 5. Snapshot Consistency & Trade-Offs
+## 5. Snapshot Consistency, Concurrency & Immutability
 
-- **Strategy:** Instead of duplicating full `JSONB` node metadata blobs in every snapshot, `topology_snapshots` stores summary counts and metadata, while `topology_snapshot_nodes` and `topology_snapshot_edges` store lightweight relational projections with a SHA-256 `metadata_digest` per node.
-- **Immutability:** Once finalized (`SnapshotStatus.FINALIZED`), `@PreUpdate` and domain guards reject any subsequent mutation.
-- **Trade-Off:** Relational snapshot projections allow SQL querying of historical graph structure and component counts without JSONB bloat, at the cost of extra rows per snapshot. If full historical metadata attribute diffs are needed later, a content-addressed `metadata_blobs` table keyed by `metadata_digest` can be added without breaking this schema.
+- **Strategy:** `topology_snapshots` stores summary counts and metadata, while `topology_snapshot_nodes` and `topology_snapshot_edges` store lightweight relational projections with a SHA-256 `metadata_digest` per node.
+- **Concurrent Versioning:** `DigitalTwinService.createSnapshot` acquires a `PESSIMISTIC_WRITE` (`SELECT ... FOR UPDATE`) lock on the parent `Topology` row (`TopologyRepository.findByIdAndTenantIdForUpdate`) before reading nodes/edges and allocating `version_number`. This serializes concurrent snapshot creation per topology within a single ACID transaction.
+- **Immutability Enforcement:**
+  - **Application Level:** `@PreUpdate` and `@PreRemove` on `TopologySnapshot`, plus `@PrePersist`, `@PreUpdate`, and `@PreRemove` on `TopologySnapshotNode` and `TopologySnapshotEdge`, reject any mutation or child insertion/deletion once `SnapshotStatus == FINALIZED`.
+  - **Database Level (`V6`):** PostgreSQL triggers `trg_topology_snapshots_immutable`, `trg_topology_snapshot_nodes_immutable`, and `trg_topology_snapshot_edges_immutable` block `UPDATE`, `DELETE`, and child `INSERT` against `FINALIZED` snapshots even via native SQL or bulk JPQL. *(Note: Trigger enforcement is pending live PostgreSQL verification when Docker is available.)*
 
 ---
 

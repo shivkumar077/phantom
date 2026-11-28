@@ -10,6 +10,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreRemove;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.Min;
@@ -118,6 +119,7 @@ public class TopologySnapshot {
     }
 
     @PreUpdate
+    @PreRemove
     void preventMutationAfterFinalization() {
         if (this.snapshotStatus == SnapshotStatus.FINALIZED && this.finalizedAt != null) {
             throw new IllegalStateException(
