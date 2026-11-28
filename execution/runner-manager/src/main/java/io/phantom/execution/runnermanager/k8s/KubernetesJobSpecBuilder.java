@@ -55,6 +55,7 @@ public final class KubernetesJobSpecBuilder {
 
         var podSpecBuilder = new io.fabric8.kubernetes.api.model.PodSpecBuilder()
                 .withRestartPolicy("Never")
+                .withServiceAccountName("phantom-runner-untrusted")
                 .withAutomountServiceAccountToken(false)
                 .withHostNetwork(false)
                 .withHostPID(false)

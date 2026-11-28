@@ -24,7 +24,7 @@
   - `model/` — `RunnerExecutionProfile`, `ExecutionRequest`, `ExecutionResult`
   - `policy/` — `RunnerManagerProperties`, `ExecutionPolicyValidator`
   - `lifecycle/` — 12-state `RunnerState`, `ExecutionRecord`, idempotent `RunnerLifecycleManager`
-  - `k8s/` — `KubernetesJobSpecBuilder` (hardened non-root, read-only rootfs, `automountServiceAccountToken: false`, `emptyDir` bounds, digest-pinned images), `KubernetesJobProvisioner`
+  - `k8s/` — `KubernetesJobSpecBuilder` (hardened non-root, `serviceAccountName: phantom-runner-untrusted`, read-only rootfs, `automountServiceAccountToken: false`, `emptyDir` bounds, digest-pinned images), `KubernetesJobProvisioner`
   - `service/` — `RunnerManagerService`
 - `execution/java-runner-images/` — Minimal non-root `Dockerfile` (`eclipse-temurin:21-jre-alpine`, UID/GID `10001`)
 - `infrastructure/kubernetes/` — `00-namespace.yaml` (`restricted` PSS), `01-rbac.yaml`, `02-resource-quota.yaml`, `03-network-policy.yaml` (default-deny), `04-runner-manager-deployment.yaml`

@@ -46,6 +46,7 @@ class KubernetesJobSpecBuilderTest {
 
         PodSpec podSpec = job.getSpec().getTemplate().getSpec();
         assertThat(podSpec.getRestartPolicy()).isEqualTo("Never");
+        assertThat(podSpec.getServiceAccountName()).isEqualTo("phantom-runner-untrusted");
         assertThat(podSpec.getAutomountServiceAccountToken()).isFalse();
         assertThat(podSpec.getHostNetwork()).isFalse();
         assertThat(podSpec.getHostPID()).isFalse();
