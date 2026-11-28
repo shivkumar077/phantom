@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://phantom.io/contracts/pcp/v1/signed-execution-manifest.schema.json",
+  "title": "PCP v1 SignedExecutionManifest",
+  "type": "object",
+  "required": ["payload", "keyId", "signatureBase64"],
+  "properties": {
+    "keyId": { "type": "string", "minLength": 1 },
+    "signatureBase64": { "type": "string", "minLength": 1 },
+    "payload": {
+      "type": "object",
+      "required": [
+        "protocolVersion", "jobId", "tenantId", "environmentId",
+        "issuedAt", "expiresAt", "nonce", "repositoryId", "commitSha",
+        "executionProfile", "runnerImageDigest", "resourceLimits", "networkPolicyProfile"
+      ],
+      "properties": {
+        "protocolVersion": { "const": "pcp/v1" },
+        "jobId": { "type": "string", "format": "uuid" },
+        "tenantId": { "type": "string", "format": "uuid" },
+        "environmentId": { "type": "string", "format": "uuid" },
+        "issuedAt": { "type": "string", "format": "date-time" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "nonce": { "type": "string", "minLength": 1 },
+        "repositoryId": { "type": "string", "minLength": 1 },
+        "commitSha": { "type": "string", "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$" },
+        "executionProfile": {
+          "enum": [
+            "JAVA_UNIT_TEST",
+            "JAVA_INTEGRATION_TEST",
+            "JAVA_PERFORMANCE_TEST",
+            "JAVA_COMPATIBILITY_TEST",
+            "JAVA_RESILIENCE_TEST",
+            "INFRASTRUCTURE_SIMULATION",
+            "INCIDENT_REPLAY"
+          ]
+        },
+        "runnerImageDigest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+        "resourceLimits": {
+          "type": "object",
+          "required": ["cpuMillicores", "memoryMb", "maxDurationSeconds"],
+          "properties": {
+            "cpuMillicores": { "type": "integer", "minimum": 100 },
+            "memoryMb": { "type": "integer", "minimum": 128 },
+            "maxDurationSeconds": { "type": "integer", "minimum": 10 }
+          }
+        },
+        "networkPolicyProfile": { "type": "string", "minLength": 1 },
+        "permissions": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  }
+}

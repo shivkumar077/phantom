@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://phantom.io/contracts/pcp/v1/heartbeat-request.schema.json",
+  "title": "PCP v1 HeartbeatRequest",
+  "type": "object",
+  "required": ["metadata", "connectorVersion", "lifecycleState", "capabilities", "healthy", "activeJobs"],
+  "properties": {
+    "metadata": {
+      "type": "object",
+      "required": ["protocolVersion", "requestId", "connectorId", "tenantId", "environmentId", "timestamp", "correlationId"],
+      "properties": {
+        "protocolVersion": { "const": "pcp/v1" },
+        "requestId": { "type": "string", "format": "uuid" },
+        "connectorId": { "type": "string", "format": "uuid" },
+        "tenantId": { "type": "string", "format": "uuid" },
+        "environmentId": { "type": "string", "format": "uuid" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "correlationId": { "type": "string", "minLength": 1 }
+      }
+    },
+    "connectorVersion": { "type": "string", "minLength": 1 },
+    "lifecycleState": { "type": "string", "minLength": 1 },
+    "capabilities": { "type": "array", "items": { "type": "string" } },
+    "healthy": { "type": "boolean" },
+    "healthSummary": { "type": ["string", "null"] },
+    "activeJobs": { "type": "integer", "minimum": 0 }
+  }
+}

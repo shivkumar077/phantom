@@ -1,0 +1,15 @@
+spring:
+  application:
+    name: phantom-connector
+  main:
+    web-application-type: none
+
+phantom:
+  connector:
+    control-plane-url: ${PHANTOM_CONTROL_PLANE_URL:https://api.phantom.local}
+    connector-version: ${PHANTOM_CONNECTOR_VERSION:0.1.0-SNAPSHOT}
+    heartbeat-interval: ${PHANTOM_HEARTBEAT_INTERVAL:30s}
+    connect-timeout: ${PHANTOM_CONNECTOR_CONNECT_TIMEOUT:5s}
+    request-timeout: ${PHANTOM_CONNECTOR_REQUEST_TIMEOUT:15s}
+    max-retries: ${PHANTOM_CONNECTOR_MAX_RETRIES:3}
+    initial-backoff: ${PHANTOM_CONNECTOR_INITIAL_BACKOFF:250ms}
