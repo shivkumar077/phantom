@@ -21,7 +21,7 @@
   - `integrations/pcp/` — `PcpController` (9 PCP v1 endpoints + `/pcp/v1/jobs/{id}/checkout-token`), `ConnectorAuthenticationService`, `ControlPlaneManifestSigner`, `JobDispatchService`
   - `src/main/resources/db/migration/` — `V1`–`V4__add_github_check_run_tracking.sql`
 - `execution/connector/` — 8-module Maven Java connector
-- `execution/checkout-helper/` — Independent Maven module (`io.phantom.execution:phantom-checkout-helper`, `TrustedCheckoutService`, `ScopedCheckoutCredential`, `ProcessBuilderGitExecutor`, `WorkspaceStager`)
+- `execution/checkout-helper/` — Independent Maven module (`io.phantom.execution:phantom-checkout-helper`, `TrustedCheckoutService`, `ScopedCheckoutCredential`, `ProcessBuilderGitExecutor`, `WorkspaceStager`, and `transfer/` with `WorkspaceArchivePackager`, `WorkspaceTransferRegistry`, `LocalWorkspaceTransferServer`, `WorkspaceInitClient`)
 - `execution/runner-manager/` — Independent Maven module (`io.phantom.execution:phantom-runner-manager`, Fabric8 K8s Job provisioner, `MavenSurefireResultParser`, `ResultSanitizer`, `JavaUnitTestProfileGuard`)
 - `execution/java-runner-images/` — Non-root Java 21 + Maven runner `Dockerfile` + `phantom-maven-runner.sh`
 - `infrastructure/kubernetes/` — `00-namespace.yaml`–`04-runner-manager-deployment.yaml`
@@ -42,5 +42,5 @@
 
 ## 6. Milestone Status
 
-- **Milestones 1–7.2:** Platform Foundation, PostgreSQL Persistence, Secure Java Connector, Isolated Execution + RBAC, GitHub App Integration, PCP v1 Dispatch, Java Testing Engine + Check Run Loop, Private Execution Hardening, Isolated Customer Workspace Handoff — **Complete**
+- **Milestones 1–7.3:** Platform Foundation, PostgreSQL Persistence, Secure Java Connector, Isolated Execution + RBAC, GitHub App Integration, PCP v1 Dispatch, Java Testing Engine + Check Run Loop, Private Execution Hardening, Isolated Workspace Handoff & Private Transfer — **Complete**
 - **Next Milestone:** Milestone 8 — Digital Twin / Infrastructure Simulation & Reliability Intelligence.
