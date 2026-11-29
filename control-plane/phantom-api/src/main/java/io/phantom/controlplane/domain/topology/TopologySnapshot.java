@@ -9,6 +9,8 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.PostLoad;
+import jakarta.persistence.PostPersist;
 import jakarta.persistence.PostUpdate;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreRemove;
@@ -93,8 +95,7 @@ public class TopologySnapshot {
             RelationshipProvenance provenance,
             Map<String, String> summaryMetadata,
             int componentCount,
-            int relationshipCount
-    ) {
+            int relationshipCount) {
         this.id = Objects.requireNonNull(id, "id must not be null");
         this.topology = Objects.requireNonNull(topology, "topology must not be null");
         this.tenant = topology.getTenant();
@@ -114,7 +115,7 @@ public class TopologySnapshot {
     }
 
     @Transient
-    private boolean finalizingInProgress;
+    private SnapshotStatus persistedStatus = SnapshotStatus.PENDING;
 
     @PrePersist
     void onCreate() {
@@ -123,9 +124,16 @@ public class TopologySnapshot {
         }
     }
 
+    @PostLoad
+    @PostPersist
+    @PostUpdate
+    void syncPersistedStatus() {
+        this.persistedStatus = this.snapshotStatus;
+    }
+
     @PreUpdate
     void guardUpdateAfterFinalization() {
-        if (this.snapshotStatus == SnapshotStatus.FINALIZED && this.finalizedAt != null && !this.finalizingInProgress) {
+        if (this.persistedStatus == SnapshotStatus.FINALIZED) {
             throw new IllegalStateException(
                     "Snapshot " + id + " is FINALIZED and immutable");
         }
@@ -139,11 +147,6 @@ public class TopologySnapshot {
         }
     }
 
-    @PostUpdate
-    void clearFinalizingFlag() {
-        this.finalizingInProgress = false;
-    }
-
     /**
      * Marks this snapshot as FINALIZED. Subsequent mutation attempts fail closed.
      */
@@ -151,7 +154,6 @@ public class TopologySnapshot {
         if (this.snapshotStatus == SnapshotStatus.FINALIZED) {
             throw new IllegalStateException("Snapshot " + id + " is already FINALIZED");
         }
-        this.finalizingInProgress = true;
         this.snapshotStatus = SnapshotStatus.FINALIZED;
         this.finalizedAt = Instant.now();
     }
