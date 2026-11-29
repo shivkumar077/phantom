@@ -1,6 +1,5 @@
 package io.phantom.controlplane.integrations.pcp.security;
 
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.stereotype.Component;
 
 import java.util.UUID;
@@ -10,7 +9,6 @@ import java.util.UUID;
  * when no real CA integration is configured.
  */
 @Component
-@ConditionalOnMissingBean(ConnectorCertificateAuthority.class)
 public class FailClosedCertificateAuthority implements ConnectorCertificateAuthority {
 
     @Override

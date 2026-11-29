@@ -1,7 +1,6 @@
 package io.phantom.controlplane.integrations.pcp.signing;
 
 import io.phantom.controlplane.integrations.pcp.config.PcpProperties;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.stereotype.Component;
 
 import java.security.GeneralSecurityException;
@@ -15,7 +14,6 @@ import java.util.Base64;
  * Never generates ephemeral keys on restart and never logs key material.
  */
 @Component
-@ConditionalOnMissingBean(ManifestSigningKeyProvider.class)
 public class ExternalConfigManifestSigningKeyProvider implements ManifestSigningKeyProvider {
 
     private final PcpProperties properties;
