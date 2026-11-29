@@ -13,6 +13,7 @@ import io.phantom.controlplane.domain.governance.ChaosGovernanceContracts.Policy
 import io.phantom.controlplane.domain.governance.ChaosGovernanceContracts.RevokeApprovalRequest;
 import io.phantom.controlplane.domain.governance.ChaosGovernanceContracts.SafetyPolicyResponse;
 import io.phantom.controlplane.domain.governance.ChaosGovernanceContracts.UpsertSafetyPolicyRequest;
+import io.phantom.controlplane.domain.identity.HumanPrincipal;
 import io.phantom.controlplane.domain.tenant.Tenant;
 import io.phantom.controlplane.domain.tenant.TenantRepository;
 import io.phantom.controlplane.domain.topology.BlastRadiusAnalysisService;
@@ -25,7 +26,6 @@ import io.phantom.controlplane.domain.topology.SimulationRun;
 import io.phantom.controlplane.domain.topology.SimulationRunRepository;
 import io.phantom.controlplane.domain.topology.SnapshotStatus;
 import io.phantom.controlplane.domain.topology.Topology;
-import io.phantom.controlplane.domain.topology.TopologyConflictException;
 import io.phantom.controlplane.domain.topology.TopologyMetadataSanitizer;
 import io.phantom.controlplane.domain.topology.TopologyNode;
 import io.phantom.controlplane.domain.topology.TopologyNodeRepository;
@@ -35,6 +35,7 @@ import io.phantom.controlplane.domain.topology.TopologySnapshot;
 import io.phantom.controlplane.domain.topology.TopologySnapshotNode;
 import io.phantom.controlplane.domain.topology.TopologySnapshotNodeRepository;
 import io.phantom.controlplane.domain.topology.TopologySnapshotRepository;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -56,9 +57,7 @@ import java.util.UUID;
 /**
  * Governance, safety policy evaluation, risk assessment, approval workflow, and
  * execution-contract authorization service for future chaos experiments.
- *
- * <p>M9.2 is strictly governance-only: it never executes real chaos experiments,
- * never mutates Kubernetes/cloud infrastructure, and forbids entering EXECUTING.
+ * Enforces verified {@link HumanPrincipal} RBAC permissions at every service boundary.
  */
 @Service
 public class ChaosGovernanceService {
@@ -142,21 +141,21 @@ public class ChaosGovernanceService {
 
     @Transactional
     public SafetyPolicyResponse upsertPolicy(
-            AuthorizedTenantContext auth,
+            HumanPrincipal principal,
             UUID environmentId,
             UpsertSafetyPolicyRequest request
     ) {
-        Tenant tenant = tenantRepository.findById(auth.tenantId())
-                .orElseThrow(() -> new TopologyNotFoundException("Tenant not found: " + auth.tenantId()));
+        requirePermission(principal, "policy.manage");
+        Tenant tenant = tenantRepository.findById(principal.tenantId())
+                .orElseThrow(() -> new TopologyNotFoundException("Tenant not found: " + principal.tenantId()));
         ExecutionEnvironment env = null;
         Optional<ExperimentSafetyPolicy> existing;
         if (environmentId != null) {
-            auth.requireEnvironmentAccess(environmentId);
-            env = environmentRepository.findByIdAndTenantId(environmentId, auth.tenantId())
+            env = environmentRepository.findByIdAndTenantId(environmentId, principal.tenantId())
                     .orElseThrow(() -> new TopologyNotFoundException("Environment not found: " + environmentId));
-            existing = policyRepository.findByTenantIdAndEnvironmentId(auth.tenantId(), environmentId);
+            existing = policyRepository.findByTenantIdAndEnvironmentId(principal.tenantId(), environmentId);
         } else {
-            existing = policyRepository.findByTenantIdAndEnvironmentIsNull(auth.tenantId());
+            existing = policyRepository.findByTenantIdAndEnvironmentIsNull(principal.tenantId());
         }
 
         ExperimentSafetyPolicy policy;
@@ -182,19 +181,19 @@ public class ChaosGovernanceService {
                     request.requireRecoveryPlan(), request.requireMaintenanceWindow(),
                     request.blockStaleTopology());
         }
-        ExperimentSafetyPolicy saved = policyRepository.save(policy);
-        return toPolicyResponse(saved);
+        return toPolicyResponse(policyRepository.save(policy));
     }
 
     @Transactional
     public ExperimentResponse createExperiment(
-            AuthorizedTenantContext auth,
+            HumanPrincipal principal,
             UUID topologyId,
             CreateExperimentRequest request
     ) {
-        Topology topology = requireAuthorizedTopology(auth, topologyId);
+        requirePermission(principal, "experiment.create");
+        Topology topology = requireTenantTopology(principal, topologyId);
         TopologySnapshot snapshot = snapshotRepository
-                .findByIdAndTopologyIdAndTenantId(request.snapshotId(), topologyId, auth.tenantId())
+                .findByIdAndTopologyIdAndTenantId(request.snapshotId(), topologyId, principal.tenantId())
                 .orElseThrow(() -> new TopologyNotFoundException(
                         "Snapshot " + request.snapshotId() + " not found in topology " + topologyId));
         if (snapshot.getSnapshotStatus() != SnapshotStatus.FINALIZED) {
@@ -202,13 +201,13 @@ public class ChaosGovernanceService {
         }
 
         TopologyNode targetNode = nodeRepository
-                .findByIdAndTopologyIdAndTenantId(request.targetNodeId(), topologyId, auth.tenantId())
+                .findByIdAndTopologyIdAndTenantId(request.targetNodeId(), topologyId, principal.tenantId())
                 .orElseThrow(() -> new TopologyNotFoundException(
                         "Target component " + request.targetNodeId() + " not found in topology " + topologyId));
 
         if (request.simulationRunId() != null) {
             SimulationRun simRun = simulationRunRepository
-                    .findByIdAndTopologyIdAndTenantId(request.simulationRunId(), topologyId, auth.tenantId())
+                    .findByIdAndTopologyIdAndTenantId(request.simulationRunId(), topologyId, principal.tenantId())
                     .orElseThrow(() -> new TopologyNotFoundException(
                             "Simulation run " + request.simulationRunId() + " not found"));
             if (!Objects.equals(simRun.getSnapshotId(), snapshot.getId())) {
@@ -231,7 +230,7 @@ public class ChaosGovernanceService {
                         AbortConditionType.CONNECTOR_DISCONNECTED.name())
                 : request.abortConditions().stream().map(Enum::name).distinct().toList();
 
-        String creator = "connector:" + auth.connectorId();
+        String verifiedCreator = actorIdentity(principal);
         ChaosExperiment experiment = new ChaosExperiment(
                 UUID.randomUUID(),
                 topology,
@@ -244,7 +243,7 @@ public class ChaosGovernanceService {
                 validatedParams,
                 request.requestedDurationSeconds(),
                 request.requestedBlastRadiusLimit(),
-                creator,
+                verifiedCreator,
                 request.maintenanceWindowStart(),
                 request.maintenanceWindowEnd(),
                 sanitizedRecovery,
@@ -252,28 +251,26 @@ public class ChaosGovernanceService {
         );
         experimentRepository.save(experiment);
         versionRepository.save(new ExperimentVersion(UUID.randomUUID(), experiment, Instant.now(clock)));
-        recordAudit(experiment, "EXPERIMENT_CREATED", creator, null,
+        recordAudit(experiment, "EXPERIMENT_CREATED", verifiedCreator, null,
                 experiment.getLifecycleState().name(), "Experiment proposal created", Map.of());
 
         return toExperimentResponse(experiment);
     }
 
     @Transactional(readOnly = true)
-    public ExperimentResponse getExperiment(AuthorizedTenantContext auth, UUID topologyId, UUID experimentId) {
-        return toExperimentResponse(requireAuthorizedExperiment(auth, topologyId, experimentId));
+    public ExperimentResponse getExperiment(HumanPrincipal principal, UUID topologyId, UUID experimentId) {
+        requirePermission(principal, "experiment.read");
+        return toExperimentResponse(requireTenantExperiment(principal, topologyId, experimentId));
     }
 
-    /**
-     * Evaluates safety policies (default-deny, tenant + environment precedence) and
-     * computes an explainable risk score using M8.3 dependency intelligence & M9.1 simulation.
-     */
     @Transactional
     public PolicyEvaluationResponse evaluatePolicyAndRisk(
-            AuthorizedTenantContext auth,
+            HumanPrincipal principal,
             UUID topologyId,
             UUID experimentId
     ) {
-        ChaosExperiment experiment = requireAuthorizedExperiment(auth, topologyId, experimentId);
+        requirePermission(principal, "experiment.create");
+        ChaosExperiment experiment = requireTenantExperiment(principal, topologyId, experimentId);
         ExperimentLifecycleState fromState = experiment.getLifecycleState();
         if (fromState == ExperimentLifecycleState.PROPOSED || fromState == ExperimentLifecycleState.DRAFT) {
             experiment.transitionTo(ExperimentLifecycleState.VALIDATING);
@@ -286,12 +283,12 @@ public class ChaosGovernanceService {
         List<String> warnings = new ArrayList<>();
         List<String> riskFactors = new ArrayList<>();
 
-        ResolvedPolicy resolved = resolveEffectivePolicy(auth.tenantId(), experiment.getEnvironment().getId(), warnings);
+        ResolvedPolicy resolved = resolveEffectivePolicy(
+                principal.tenantId(), experiment.getEnvironment().getId(), warnings);
         if (resolved.policy == null) {
             blockingReasons.add("No enabled safety policy configured for tenant/environment (default-deny)");
         }
 
-        // Validate target presence in snapshot
         List<TopologySnapshotNode> snapNodes = snapshotNodeRepository.findAllBySnapshotId(experiment.getSnapshotId());
         TopologySnapshotNode snapTarget = snapNodes.stream()
                 .filter(n -> Objects.equals(n.getNodeId(), experiment.getTargetNode().getId()))
@@ -301,9 +298,10 @@ public class ChaosGovernanceService {
             blockingReasons.add("Target component does not exist in selected topology snapshot");
         }
 
-        // Evaluate dependency exposure via M8.3
+        AuthorizedTenantContext analysisCtx = new AuthorizedTenantContext(
+                principal.tenantId(), experiment.getEnvironment().getId(), principal.userId());
         ComponentExposureResponse exposure = blastRadiusService.evaluateComponentExposure(
-                auth, topologyId, experiment.getTargetNode().getId());
+                analysisCtx, topologyId, experiment.getTargetNode().getId());
         double riskScoreValue = exposure.rawExposureScore();
         CriticalityLevel riskClass = switch (exposure.severityLabel()) {
             case CRITICAL -> CriticalityLevel.CRITICAL;
@@ -317,10 +315,9 @@ public class ChaosGovernanceService {
         riskFactors.add("INDIRECT_DEPENDANTS=" + exposure.indirectDependantsCount());
         riskFactors.add("CRITICAL_APPS_REACHABLE=" + exposure.criticalApplicationsReachable());
 
-        // Check linked simulation run if present
         if (experiment.getSimulationRunId() != null) {
             Optional<SimulationRun> simOpt = simulationRunRepository.findByIdAndTopologyIdAndTenantId(
-                    experiment.getSimulationRunId(), topologyId, auth.tenantId());
+                    experiment.getSimulationRunId(), topologyId, principal.tenantId());
             if (simOpt.isEmpty() || !Objects.equals(simOpt.get().getSnapshotId(), experiment.getSnapshotId())) {
                 blockingReasons.add("Referenced simulation run is missing or targets a different snapshot");
             }
@@ -338,7 +335,6 @@ public class ChaosGovernanceService {
         }
 
         if (resolved.policy != null) {
-            ExperimentSafetyPolicy p = resolved.policy;
             if (resolved.prohibitProduction && experiment.getEnvironment().getEnvironmentType() == EnvironmentType.PRODUCTION) {
                 blockingReasons.add("Safety policy prohibits chaos experiments in PRODUCTION environments");
             }
@@ -397,7 +393,7 @@ public class ChaosGovernanceService {
 
         ExperimentPolicyEvaluation eval = evaluationRepository.save(new ExperimentPolicyEvaluation(
                 UUID.randomUUID(),
-                auth.tenantId(),
+                principal.tenantId(),
                 experiment.getId(),
                 experiment.getExperimentVersion(),
                 resolved.policy != null ? resolved.policy.getId() : null,
@@ -411,7 +407,7 @@ public class ChaosGovernanceService {
                 Instant.now(clock)
         ));
 
-        recordAudit(experiment, "POLICY_EVALUATED", "connector:" + auth.connectorId(),
+        recordAudit(experiment, "POLICY_EVALUATED", actorIdentity(principal),
                 fromState.name(), experiment.getLifecycleState().name(),
                 "Policy evaluation decision=" + decision + ", riskScore=" + riskScoreValue, Map.of());
 
@@ -420,13 +416,14 @@ public class ChaosGovernanceService {
 
     @Transactional(readOnly = true)
     public PolicyEvaluationResponse getLatestRiskAssessment(
-            AuthorizedTenantContext auth,
+            HumanPrincipal principal,
             UUID topologyId,
             UUID experimentId
     ) {
-        requireAuthorizedExperiment(auth, topologyId, experimentId);
+        requirePermission(principal, "experiment.read");
+        requireTenantExperiment(principal, topologyId, experimentId);
         ExperimentPolicyEvaluation eval = evaluationRepository
-                .findTopByExperimentIdAndTenantIdOrderByEvaluatedAtDesc(experimentId, auth.tenantId())
+                .findTopByExperimentIdAndTenantIdOrderByEvaluatedAtDesc(experimentId, principal.tenantId())
                 .orElseThrow(() -> new TopologyNotFoundException(
                         "No risk assessment recorded for experiment " + experimentId));
         return toEvaluationResponse(eval);
@@ -434,13 +431,14 @@ public class ChaosGovernanceService {
 
     @Transactional
     public ExperimentResponse requestApproval(
-            AuthorizedTenantContext auth,
+            HumanPrincipal principal,
             UUID topologyId,
             UUID experimentId
     ) {
-        ChaosExperiment experiment = requireAuthorizedExperiment(auth, topologyId, experimentId);
+        requirePermission(principal, "experiment.create");
+        ChaosExperiment experiment = requireTenantExperiment(principal, topologyId, experimentId);
         ExperimentPolicyEvaluation eval = evaluationRepository
-                .findTopByExperimentIdAndTenantIdOrderByEvaluatedAtDesc(experimentId, auth.tenantId())
+                .findTopByExperimentIdAndTenantIdOrderByEvaluatedAtDesc(experimentId, principal.tenantId())
                 .orElseThrow(() -> new IllegalStateException(
                         "Policy and risk evaluation must pass before requesting approval"));
         if (eval.getExperimentVersion() != experiment.getExperimentVersion() || !"ALLOW".equals(eval.getDecision())) {
@@ -452,7 +450,7 @@ public class ChaosGovernanceService {
         ExperimentLifecycleState fromState = experiment.getLifecycleState();
         experiment.transitionTo(ExperimentLifecycleState.AWAITING_APPROVAL);
         experimentRepository.save(experiment);
-        recordAudit(experiment, "APPROVAL_REQUESTED", "connector:" + auth.connectorId(),
+        recordAudit(experiment, "APPROVAL_REQUESTED", actorIdentity(principal),
                 fromState.name(), ExperimentLifecycleState.AWAITING_APPROVAL.name(),
                 "Submitted for approval", Map.of());
         return toExperimentResponse(experiment);
@@ -460,20 +458,25 @@ public class ChaosGovernanceService {
 
     @Transactional
     public ApprovalResponse decideApproval(
-            AuthorizedTenantContext auth,
+            HumanPrincipal principal,
             UUID topologyId,
             UUID experimentId,
             ApprovalDecisionRequest request
     ) {
-        ChaosExperiment experiment = requireAuthorizedExperiment(auth, topologyId, experimentId);
+        String decision = request.decision().trim().toUpperCase();
+        if ("APPROVED".equals(decision)) {
+            requirePermission(principal, "experiment.approve");
+        } else if ("REJECTED".equals(decision)) {
+            requirePermission(principal, "experiment.reject");
+        } else {
+            throw new IllegalArgumentException("Approval decision must be APPROVED or REJECTED");
+        }
+
+        ChaosExperiment experiment = requireTenantExperiment(principal, topologyId, experimentId);
         if (experiment.getLifecycleState() != ExperimentLifecycleState.AWAITING_APPROVAL) {
             throw new IllegalStateException(
                     "Approvals can only be recorded in AWAITING_APPROVAL state, was "
                             + experiment.getLifecycleState());
-        }
-        String decision = request.decision().trim().toUpperCase();
-        if (!"APPROVED".equals(decision) && !"REJECTED".equals(decision)) {
-            throw new IllegalArgumentException("Approval decision must be APPROVED or REJECTED");
         }
         Instant now = Instant.now(clock);
         if (!request.expiresAt().isAfter(now)) {
@@ -481,21 +484,22 @@ public class ChaosGovernanceService {
         }
 
         ResolvedPolicy resolved = resolveEffectivePolicy(
-                auth.tenantId(), experiment.getEnvironment().getId(), new ArrayList<>());
+                principal.tenantId(), experiment.getEnvironment().getId(), new ArrayList<>());
         if (resolved.policy == null) {
             throw new IllegalStateException("No active safety policy found");
         }
-        String approver = request.approverIdentity().trim();
-        if (!resolved.allowSelfApproval && approver.equalsIgnoreCase(experiment.getCreatorIdentity())) {
+
+        String verifiedApprover = actorIdentity(principal);
+        if (!resolved.allowSelfApproval && verifiedApprover.equalsIgnoreCase(experiment.getCreatorIdentity())) {
             throw new SecurityException("Experiment creator cannot self-approve under active safety policy");
         }
 
         ExperimentApproval approval = approvalRepository.save(new ExperimentApproval(
                 UUID.randomUUID(),
-                auth.tenantId(),
+                principal.tenantId(),
                 experiment.getId(),
                 experiment.getExperimentVersion(),
-                approver,
+                verifiedApprover,
                 decision,
                 request.comments(),
                 request.approvalScope() != null ? request.approvalScope() : "SINGLE_EXECUTION",
@@ -510,7 +514,7 @@ public class ChaosGovernanceService {
         } else {
             long validCount = approvalRepository
                     .findAllByExperimentIdAndExperimentVersionAndTenantId(
-                            experiment.getId(), experiment.getExperimentVersion(), auth.tenantId())
+                            experiment.getId(), experiment.getExperimentVersion(), principal.tenantId())
                     .stream()
                     .filter(a -> a.isValidAt(now))
                     .count();
@@ -520,28 +524,30 @@ public class ChaosGovernanceService {
             }
         }
 
-        recordAudit(experiment, "APPROVAL_" + decision, approver,
+        recordAudit(experiment, "APPROVAL_" + decision, verifiedApprover,
                 fromState.name(), experiment.getLifecycleState().name(),
-                "Approval decision=" + decision + " by " + approver, Map.of());
+                "Approval decision=" + decision + " by " + verifiedApprover, Map.of());
 
         return toApprovalResponse(approval);
     }
 
     @Transactional
     public ApprovalResponse revokeApproval(
-            AuthorizedTenantContext auth,
+            HumanPrincipal principal,
             UUID topologyId,
             UUID experimentId,
             UUID approvalId,
             RevokeApprovalRequest request
     ) {
-        ChaosExperiment experiment = requireAuthorizedExperiment(auth, topologyId, experimentId);
+        requirePermission(principal, "experiment.revoke_approval");
+        ChaosExperiment experiment = requireTenantExperiment(principal, topologyId, experimentId);
         ExperimentApproval approval = approvalRepository
-                .findByIdAndExperimentIdAndTenantId(approvalId, experimentId, auth.tenantId())
+                .findByIdAndExperimentIdAndTenantId(approvalId, experimentId, principal.tenantId())
                 .orElseThrow(() -> new TopologyNotFoundException("Approval not found: " + approvalId));
 
         Instant now = Instant.now(clock);
-        approval.revoke(request.revokedBy().trim(), request.reason().trim(), now);
+        String revoker = actorIdentity(principal);
+        approval.revoke(revoker, request.reason().trim(), now);
         approvalRepository.save(approval);
 
         ExperimentLifecycleState fromState = experiment.getLifecycleState();
@@ -551,30 +557,27 @@ public class ChaosGovernanceService {
             experimentRepository.save(experiment);
         }
 
-        recordAudit(experiment, "APPROVAL_REVOKED", request.revokedBy().trim(),
+        recordAudit(experiment, "APPROVAL_REVOKED", revoker,
                 fromState.name(), experiment.getLifecycleState().name(),
                 "Approval revoked: " + request.reason(), Map.of());
         return toApprovalResponse(approval);
     }
 
-    /**
-     * Issues an immutable GOVERNANCE_ONLY execution authorization contract once all
-     * required policy checks and non-expired, non-revoked approvals are satisfied.
-     */
     @Transactional
     public ExecutionContractResponse authorizeExecutionContract(
-            AuthorizedTenantContext auth,
+            HumanPrincipal principal,
             UUID topologyId,
             UUID experimentId
     ) {
-        ChaosExperiment experiment = requireAuthorizedExperiment(auth, topologyId, experimentId);
+        requirePermission(principal, "experiment.approve");
+        ChaosExperiment experiment = requireTenantExperiment(principal, topologyId, experimentId);
         if (experiment.getLifecycleState() != ExperimentLifecycleState.APPROVED) {
             throw new IllegalStateException(
                     "Execution authorization requires APPROVED state, was " + experiment.getLifecycleState());
         }
 
         ResolvedPolicy resolved = resolveEffectivePolicy(
-                auth.tenantId(), experiment.getEnvironment().getId(), new ArrayList<>());
+                principal.tenantId(), experiment.getEnvironment().getId(), new ArrayList<>());
         if (resolved.policy == null) {
             throw new IllegalStateException("No safety policy configured (default-deny)");
         }
@@ -582,7 +585,7 @@ public class ChaosGovernanceService {
         Instant now = Instant.now(clock);
         List<ExperimentApproval> validApprovals = approvalRepository
                 .findAllByExperimentIdAndExperimentVersionAndTenantId(
-                        experiment.getId(), experiment.getExperimentVersion(), auth.tenantId())
+                        experiment.getId(), experiment.getExperimentVersion(), principal.tenantId())
                 .stream()
                 .filter(a -> a.isValidAt(now))
                 .toList();
@@ -592,7 +595,7 @@ public class ChaosGovernanceService {
         }
 
         TopologySnapshot snapshot = snapshotRepository
-                .findByIdAndTopologyIdAndTenantId(experiment.getSnapshotId(), topologyId, auth.tenantId())
+                .findByIdAndTopologyIdAndTenantId(experiment.getSnapshotId(), topologyId, principal.tenantId())
                 .orElseThrow(() -> new TopologyNotFoundException("Snapshot not found"));
 
         String nonce = UUID.randomUUID().toString().replace("-", "");
@@ -617,7 +620,7 @@ public class ChaosGovernanceService {
         experiment.transitionTo(ExperimentLifecycleState.READY_FOR_EXECUTION);
         experimentRepository.save(experiment);
 
-        recordAudit(experiment, "EXECUTION_CONTRACT_ISSUED", "connector:" + auth.connectorId(),
+        recordAudit(experiment, "EXECUTION_CONTRACT_ISSUED", actorIdentity(principal),
                 fromState.name(), experiment.getLifecycleState().name(),
                 "Issued immutable GOVERNANCE_ONLY execution contract " + contract.getId(), Map.of());
 
@@ -626,14 +629,15 @@ public class ChaosGovernanceService {
 
     @Transactional
     public ExperimentResponse updateParametersAndInvalidateApprovals(
-            AuthorizedTenantContext auth,
+            HumanPrincipal principal,
             UUID topologyId,
             UUID experimentId,
             Map<String, String> newParameters,
             int newDurationSeconds,
             int newBlastRadiusLimit
     ) {
-        ChaosExperiment experiment = requireAuthorizedExperiment(auth, topologyId, experimentId);
+        requirePermission(principal, "experiment.create");
+        ChaosExperiment experiment = requireTenantExperiment(principal, topologyId, experimentId);
         ExperimentLifecycleState fromState = experiment.getLifecycleState();
         Map<String, String> validated = ScenarioParameterValidator.validateAndNormalize(
                 experiment.getFailureType(), experiment.getTargetNode().getId(), newParameters);
@@ -642,7 +646,7 @@ public class ChaosGovernanceService {
         experimentRepository.save(experiment);
         versionRepository.save(new ExperimentVersion(UUID.randomUUID(), experiment, Instant.now(clock)));
 
-        recordAudit(experiment, "EXPERIMENT_VERSION_BUMPED", "connector:" + auth.connectorId(),
+        recordAudit(experiment, "EXPERIMENT_VERSION_BUMPED", actorIdentity(principal),
                 fromState.name(), experiment.getLifecycleState().name(),
                 "Material update bumped experimentVersion to " + experiment.getExperimentVersion()
                         + " and invalidated prior approvals", Map.of());
@@ -651,15 +655,16 @@ public class ChaosGovernanceService {
 
     @Transactional
     public ExperimentResponse cancelExperiment(
-            AuthorizedTenantContext auth,
+            HumanPrincipal principal,
             UUID topologyId,
             UUID experimentId
     ) {
-        ChaosExperiment experiment = requireAuthorizedExperiment(auth, topologyId, experimentId);
+        requirePermission(principal, "experiment.create");
+        ChaosExperiment experiment = requireTenantExperiment(principal, topologyId, experimentId);
         ExperimentLifecycleState fromState = experiment.getLifecycleState();
         experiment.transitionTo(ExperimentLifecycleState.CANCELLED);
         experimentRepository.save(experiment);
-        recordAudit(experiment, "EXPERIMENT_CANCELLED", "connector:" + auth.connectorId(),
+        recordAudit(experiment, "EXPERIMENT_CANCELLED", actorIdentity(principal),
                 fromState.name(), ExperimentLifecycleState.CANCELLED.name(),
                 "Proposal cancelled", Map.of());
         return toExperimentResponse(experiment);
@@ -667,18 +672,29 @@ public class ChaosGovernanceService {
 
     @Transactional(readOnly = true)
     public List<AuditEventResponse> getAuditHistory(
-            AuthorizedTenantContext auth,
+            HumanPrincipal principal,
             UUID topologyId,
             UUID experimentId
     ) {
-        requireAuthorizedExperiment(auth, topologyId, experimentId);
-        return auditRepository.findAllByExperimentIdAndTenantIdOrderByCreatedAtAsc(experimentId, auth.tenantId())
+        requirePermission(principal, "audit.read");
+        requireTenantExperiment(principal, topologyId, experimentId);
+        return auditRepository.findAllByExperimentIdAndTenantIdOrderByCreatedAtAsc(experimentId, principal.tenantId())
                 .stream()
                 .map(e -> new AuditEventResponse(
                         e.getId(), e.getExperimentVersion(), e.getEventType(),
                         e.getActorIdentity(), e.getFromState(), e.getToState(),
                         e.getSummary(), e.getCreatedAt()))
                 .toList();
+    }
+
+    private static void requirePermission(HumanPrincipal principal, String permission) {
+        if (principal == null || !principal.hasPermission(permission)) {
+            throw new AccessDeniedException("Missing required permission: " + permission);
+        }
+    }
+
+    private static String actorIdentity(HumanPrincipal principal) {
+        return "user:" + principal.userId();
     }
 
     private ResolvedPolicy resolveEffectivePolicy(UUID tenantId, UUID environmentId, List<String> warnings) {
@@ -699,7 +715,6 @@ public class ChaosGovernanceService {
             return fromSingle(tenantOpt.get());
         }
 
-        // Both tenant default and environment override exist: strictest-wins conflict resolution
         ExperimentSafetyPolicy t = tenantOpt.get();
         ExperimentSafetyPolicy e = envOpt.get();
         if (t.isProhibitProduction() != e.isProhibitProduction()
@@ -738,18 +753,16 @@ public class ChaosGovernanceService {
         );
     }
 
-    private Topology requireAuthorizedTopology(AuthorizedTenantContext auth, UUID topologyId) {
-        Topology topology = topologyRepository.findByIdAndTenantId(topologyId, auth.tenantId())
+    private Topology requireTenantTopology(HumanPrincipal principal, UUID topologyId) {
+        return topologyRepository.findByIdAndTenantId(topologyId, principal.tenantId())
                 .orElseThrow(() -> new TopologyNotFoundException("Topology not found: " + topologyId));
-        auth.requireEnvironmentAccess(topology.getEnvironment().getId());
-        return topology;
     }
 
-    private ChaosExperiment requireAuthorizedExperiment(
-            AuthorizedTenantContext auth, UUID topologyId, UUID experimentId
+    private ChaosExperiment requireTenantExperiment(
+            HumanPrincipal principal, UUID topologyId, UUID experimentId
     ) {
-        requireAuthorizedTopology(auth, topologyId);
-        return experimentRepository.findByIdAndTopologyIdAndTenantId(experimentId, topologyId, auth.tenantId())
+        requireTenantTopology(principal, topologyId);
+        return experimentRepository.findByIdAndTopologyIdAndTenantId(experimentId, topologyId, principal.tenantId())
                 .orElseThrow(() -> new TopologyNotFoundException("Experiment not found: " + experimentId));
     }
 

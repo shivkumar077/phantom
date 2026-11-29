@@ -65,3 +65,8 @@ phantom:
     max-telemetry-batch-size: ${PHANTOM_PCP_MAX_TELEMETRY_BATCH:100}
     max-results-payload-bytes: ${PHANTOM_PCP_MAX_RESULTS_BYTES:65536}
     default-runner-image-digest: ${PHANTOM_PCP_DEFAULT_RUNNER_DIGEST:}
+  security:
+    oidc:
+      issuer-uri: ${PHANTOM_OIDC_ISSUER_URI:}
+      jwk-set-uri: ${PHANTOM_OIDC_JWK_SET_URI:}
+      accepted-audiences: ${PHANTOM_OIDC_ACCEPTED_AUDIENCES:phantom-api}

@@ -10,16 +10,16 @@
 
 - **Backend, Connector, Checkout Helper & Runner Manager:** Java 21+ (compiled with `--release 21`), Spring Boot 3.4.5, Maven Wrapper 3.3.2
 - **Kubernetes Client:** Fabric8 Kubernetes Client `6.13.4` (+ `kubernetes-server-mock`)
-- **Persistence:** Spring Data JPA, Hibernate (`ddl-auto=validate`), Flyway (`V1`–`V10`), PostgreSQL 16
+- **Persistence:** Spring Data JPA, Hibernate (`ddl-auto=validate`), Flyway (`V1`–`V11`), PostgreSQL 16
 - **Frontend:** React 19, TypeScript 5.7, Vite 7, ESLint 9, Prettier 3
 
 ## 3. Repository Structure
 
 - `control-plane/phantom-api/` — Modular monolith Spring Boot API (`io.phantom:phantom-api`):
-  - `domain/{tenant,project,environment,github,job,connector,topology,governance}/`
+  - `domain/{tenant,project,environment,github,job,connector,topology,governance,identity}/`
   - `integrations/github/` — GitHub App JWT auth, webhook HMAC-SHA256 verification, `GitHubCheckRunSyncService` (queued/in_progress/completed Check Run loop)
   - `integrations/pcp/` — `PcpController` (PCP v1 endpoints + `/pcp/v1/jobs/{id}/checkout-token` + `/pcp/v1/discovery/observations`), `ConnectorAuthenticationService`, `ControlPlaneManifestSigner`, `JobDispatchService`, `DiscoveryIngestionService`
-  - `src/main/resources/db/migration/` — `V1`–`V10__create_chaos_governance_tables.sql`
+  - `src/main/resources/db/migration/` — `V1`–`V11__create_human_identity_and_rbac_tables.sql`
 - `execution/connector/` — 9-module Maven Java connector (`connector-discovery` added in M8.2.1)
 - `execution/checkout-helper/` — Independent Maven module (`io.phantom.execution:phantom-checkout-helper`, `TrustedCheckoutService`, `ScopedCheckoutCredential`, `ProcessBuilderGitExecutor`, `WorkspaceStager`, and `transfer/` with `WorkspaceArchivePackager`, `WorkspaceTransferRegistry`, `LocalWorkspaceTransferServer`, `WorkspaceInitClient`)
 - `execution/runner-manager/` — Independent Maven module (`io.phantom.execution:phantom-runner-manager`, Fabric8 K8s Job provisioner, `MavenSurefireResultParser`, `ResultSanitizer`, `JavaUnitTestProfileGuard`)
@@ -49,4 +49,5 @@
 - **Milestone 8.3:** Dependency Intelligence & Blast-Radius Analysis Engine (`BlastRadiusAnalysisService`, `TopologyGraphProjection`, `RelationshipTraversalPolicy`, `DependencyIntelligenceController`) — **Complete**
 - **Milestone 9.1:** Reliability Scenario Simulation Engine (`ReliabilitySimulationService`, `ScenarioParameterValidator`, `ReliabilitySimulationController`, `V9` Migration, `SIMULATION_ONLY`) — **Complete**
 - **Milestone 9.2:** Chaos Experiment Governance & Safety Engine (`ChaosGovernanceService`, `ChaosGovernanceController`, `V10` Migration, Default-Deny Policies, Approvals, `GOVERNANCE_ONLY` Contracts) — **Complete**
-- **Next Milestone:** Milestone 9.3 / 10 — Digital Twin & Simulation Frontend Visualization / Controlled Execution Integration.
+- **Milestone 9.3:** Human Identity, OIDC Authentication & Enterprise RBAC (`SecurityConfiguration`, `HumanIdentityService`, `IdentityRbacController`, `V11` Migration, `(issuer, subject)` Mapping, Tenant-Scoped Roles/Permissions, Governance Principal Integration) — **Complete**
+- **Next Milestone:** Milestone 10 — Digital Twin & Simulation Frontend Visualization / Controlled Execution Integration.

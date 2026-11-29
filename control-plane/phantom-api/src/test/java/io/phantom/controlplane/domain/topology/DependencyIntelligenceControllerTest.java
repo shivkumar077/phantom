@@ -12,9 +12,11 @@ import io.phantom.controlplane.domain.topology.DependencyAnalysisContracts.Topol
 import io.phantom.controlplane.domain.topology.DependencyAnalysisContracts.TruncationReason;
 import io.phantom.controlplane.domain.topology.DigitalTwinAuthorizationService.AuthorizedTenantContext;
 import io.phantom.controlplane.domain.topology.DigitalTwinAuthorizationService.DigitalTwinAuthException;
+import io.phantom.controlplane.domain.identity.SecurityConfiguration;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -32,6 +34,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(DependencyIntelligenceController.class)
+@Import(SecurityConfiguration.class)
 class DependencyIntelligenceControllerTest {
 
     @Autowired

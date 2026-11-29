@@ -118,7 +118,6 @@ public final class ChaosGovernanceContracts {
     }
 
     public record ApprovalDecisionRequest(
-            @NotBlank @Size(max = 160) String approverIdentity,
             @NotBlank String decision,
             @Size(max = 1000) String comments,
             @Size(max = 64) String approvalScope,
@@ -127,7 +126,6 @@ public final class ChaosGovernanceContracts {
     }
 
     public record RevokeApprovalRequest(
-            @NotBlank @Size(max = 160) String revokedBy,
             @NotBlank @Size(max = 255) String reason
     ) {
     }

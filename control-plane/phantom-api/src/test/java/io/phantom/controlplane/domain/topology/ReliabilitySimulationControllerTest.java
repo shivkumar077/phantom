@@ -10,9 +10,11 @@ import io.phantom.controlplane.domain.topology.ReliabilitySimulationContracts.Sc
 import io.phantom.controlplane.domain.topology.ReliabilitySimulationContracts.SimulateScenarioRequest;
 import io.phantom.controlplane.domain.topology.ReliabilitySimulationContracts.SimulationResultResponse;
 import io.phantom.controlplane.domain.topology.ReliabilitySimulationContracts.SimulationRunResponse;
+import io.phantom.controlplane.domain.identity.SecurityConfiguration;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -33,6 +35,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(ReliabilitySimulationController.class)
+@Import(SecurityConfiguration.class)
 class ReliabilitySimulationControllerTest {
 
     @Autowired

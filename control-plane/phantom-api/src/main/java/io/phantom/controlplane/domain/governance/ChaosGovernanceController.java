@@ -10,20 +10,22 @@ import io.phantom.controlplane.domain.governance.ChaosGovernanceContracts.Policy
 import io.phantom.controlplane.domain.governance.ChaosGovernanceContracts.RevokeApprovalRequest;
 import io.phantom.controlplane.domain.governance.ChaosGovernanceContracts.SafetyPolicyResponse;
 import io.phantom.controlplane.domain.governance.ChaosGovernanceContracts.UpsertSafetyPolicyRequest;
-import io.phantom.controlplane.domain.topology.DigitalTwinAuthorizationService;
-import io.phantom.controlplane.domain.topology.DigitalTwinAuthorizationService.AuthorizedTenantContext;
-import io.phantom.controlplane.domain.topology.DigitalTwinAuthorizationService.DigitalTwinAuthException;
+import io.phantom.controlplane.domain.identity.HumanIdentityService;
+import io.phantom.controlplane.domain.identity.HumanPrincipal;
 import io.phantom.controlplane.domain.topology.DigitalTwinContracts.ApiErrorResponse;
 import io.phantom.controlplane.domain.topology.DigitalTwinController;
 import io.phantom.controlplane.domain.topology.TopologyConflictException;
 import io.phantom.controlplane.domain.topology.TopologyNotFoundException;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -40,21 +42,20 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Tenant- and environment-authorized REST API for Chaos Experiment Governance & Safety (M9.2).
- * Does not expose any endpoint that executes live chaos against infrastructure.
+ * Human OIDC-authenticated, RBAC-authorized REST API for Chaos Experiment Governance (M9.2/M9.3).
  */
 @RestController
 @RequestMapping("/api/v1")
 public class ChaosGovernanceController {
 
-    private final DigitalTwinAuthorizationService authorizationService;
+    private final HumanIdentityService identityService;
     private final ChaosGovernanceService governanceService;
 
     public ChaosGovernanceController(
-            DigitalTwinAuthorizationService authorizationService,
+            HumanIdentityService identityService,
             ChaosGovernanceService governanceService
     ) {
-        this.authorizationService = authorizationService;
+        this.identityService = identityService;
         this.governanceService = governanceService;
     }
 
@@ -64,12 +65,13 @@ public class ChaosGovernanceController {
             produces = MediaType.APPLICATION_JSON_VALUE
     )
     public ResponseEntity<SafetyPolicyResponse> upsertTenantPolicy(
-            HttpServletRequest httpRequest,
-            @RequestHeader(value = DigitalTwinController.TENANT_HEADER, required = false) UUID tenantId,
+            Authentication authentication,
+            @RequestHeader(DigitalTwinController.TENANT_HEADER) UUID tenantId,
             @Valid @RequestBody UpsertSafetyPolicyRequest request
     ) {
-        AuthorizedTenantContext auth = authorizationService.authorize(httpRequest, tenantId);
-        return ResponseEntity.ok(governanceService.upsertPolicy(auth, null, request));
+        HumanPrincipal principal = identityService.authorizeTenantAction(
+                authentication, tenantId, "policy.manage", "tenant:" + tenantId + ":safety-policy");
+        return ResponseEntity.ok(governanceService.upsertPolicy(principal, null, request));
     }
 
     @PutMapping(
@@ -78,13 +80,14 @@ public class ChaosGovernanceController {
             produces = MediaType.APPLICATION_JSON_VALUE
     )
     public ResponseEntity<SafetyPolicyResponse> upsertEnvironmentPolicy(
-            HttpServletRequest httpRequest,
-            @RequestHeader(value = DigitalTwinController.TENANT_HEADER, required = false) UUID tenantId,
+            Authentication authentication,
+            @RequestHeader(DigitalTwinController.TENANT_HEADER) UUID tenantId,
             @PathVariable("environmentId") UUID environmentId,
             @Valid @RequestBody UpsertSafetyPolicyRequest request
     ) {
-        AuthorizedTenantContext auth = authorizationService.authorize(httpRequest, tenantId);
-        return ResponseEntity.ok(governanceService.upsertPolicy(auth, environmentId, request));
+        HumanPrincipal principal = identityService.authorizeTenantAction(
+                authentication, tenantId, "policy.manage", "environment:" + environmentId + ":safety-policy");
+        return ResponseEntity.ok(governanceService.upsertPolicy(principal, environmentId, request));
     }
 
     @PostMapping(
@@ -93,25 +96,27 @@ public class ChaosGovernanceController {
             produces = MediaType.APPLICATION_JSON_VALUE
     )
     public ResponseEntity<ExperimentResponse> createExperiment(
-            HttpServletRequest httpRequest,
-            @RequestHeader(value = DigitalTwinController.TENANT_HEADER, required = false) UUID tenantId,
+            Authentication authentication,
+            @RequestHeader(DigitalTwinController.TENANT_HEADER) UUID tenantId,
             @PathVariable("topologyId") UUID topologyId,
             @Valid @RequestBody CreateExperimentRequest request
     ) {
-        AuthorizedTenantContext auth = authorizationService.authorize(httpRequest, tenantId);
+        HumanPrincipal principal = identityService.authorizeTenantAction(
+                authentication, tenantId, "experiment.create", "topology:" + topologyId + ":experiments");
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(governanceService.createExperiment(auth, topologyId, request));
+                .body(governanceService.createExperiment(principal, topologyId, request));
     }
 
     @GetMapping(value = "/topologies/{topologyId}/experiments/{experimentId}", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ExperimentResponse> getExperiment(
-            HttpServletRequest httpRequest,
-            @RequestHeader(value = DigitalTwinController.TENANT_HEADER, required = false) UUID tenantId,
+            Authentication authentication,
+            @RequestHeader(DigitalTwinController.TENANT_HEADER) UUID tenantId,
             @PathVariable("topologyId") UUID topologyId,
             @PathVariable("experimentId") UUID experimentId
     ) {
-        AuthorizedTenantContext auth = authorizationService.authorize(httpRequest, tenantId);
-        return ResponseEntity.ok(governanceService.getExperiment(auth, topologyId, experimentId));
+        HumanPrincipal principal = identityService.authorizeTenantAction(
+                authentication, tenantId, "experiment.read", "experiment:" + experimentId);
+        return ResponseEntity.ok(governanceService.getExperiment(principal, topologyId, experimentId));
     }
 
     @PostMapping(
@@ -119,13 +124,14 @@ public class ChaosGovernanceController {
             produces = MediaType.APPLICATION_JSON_VALUE
     )
     public ResponseEntity<PolicyEvaluationResponse> evaluateExperiment(
-            HttpServletRequest httpRequest,
-            @RequestHeader(value = DigitalTwinController.TENANT_HEADER, required = false) UUID tenantId,
+            Authentication authentication,
+            @RequestHeader(DigitalTwinController.TENANT_HEADER) UUID tenantId,
             @PathVariable("topologyId") UUID topologyId,
             @PathVariable("experimentId") UUID experimentId
     ) {
-        AuthorizedTenantContext auth = authorizationService.authorize(httpRequest, tenantId);
-        return ResponseEntity.ok(governanceService.evaluatePolicyAndRisk(auth, topologyId, experimentId));
+        HumanPrincipal principal = identityService.authorizeTenantAction(
+                authentication, tenantId, "experiment.create", "experiment:" + experimentId + ":evaluate");
+        return ResponseEntity.ok(governanceService.evaluatePolicyAndRisk(principal, topologyId, experimentId));
     }
 
     @GetMapping(
@@ -133,13 +139,14 @@ public class ChaosGovernanceController {
             produces = MediaType.APPLICATION_JSON_VALUE
     )
     public ResponseEntity<PolicyEvaluationResponse> getRiskAssessment(
-            HttpServletRequest httpRequest,
-            @RequestHeader(value = DigitalTwinController.TENANT_HEADER, required = false) UUID tenantId,
+            Authentication authentication,
+            @RequestHeader(DigitalTwinController.TENANT_HEADER) UUID tenantId,
             @PathVariable("topologyId") UUID topologyId,
             @PathVariable("experimentId") UUID experimentId
     ) {
-        AuthorizedTenantContext auth = authorizationService.authorize(httpRequest, tenantId);
-        return ResponseEntity.ok(governanceService.getLatestRiskAssessment(auth, topologyId, experimentId));
+        HumanPrincipal principal = identityService.authorizeTenantAction(
+                authentication, tenantId, "experiment.read", "experiment:" + experimentId + ":risk");
+        return ResponseEntity.ok(governanceService.getLatestRiskAssessment(principal, topologyId, experimentId));
     }
 
     @PostMapping(
@@ -147,13 +154,14 @@ public class ChaosGovernanceController {
             produces = MediaType.APPLICATION_JSON_VALUE
     )
     public ResponseEntity<ExperimentResponse> requestApproval(
-            HttpServletRequest httpRequest,
-            @RequestHeader(value = DigitalTwinController.TENANT_HEADER, required = false) UUID tenantId,
+            Authentication authentication,
+            @RequestHeader(DigitalTwinController.TENANT_HEADER) UUID tenantId,
             @PathVariable("topologyId") UUID topologyId,
             @PathVariable("experimentId") UUID experimentId
     ) {
-        AuthorizedTenantContext auth = authorizationService.authorize(httpRequest, tenantId);
-        return ResponseEntity.ok(governanceService.requestApproval(auth, topologyId, experimentId));
+        HumanPrincipal principal = identityService.authorizeTenantAction(
+                authentication, tenantId, "experiment.create", "experiment:" + experimentId + ":request-approval");
+        return ResponseEntity.ok(governanceService.requestApproval(principal, topologyId, experimentId));
     }
 
     @PostMapping(
@@ -162,15 +170,19 @@ public class ChaosGovernanceController {
             produces = MediaType.APPLICATION_JSON_VALUE
     )
     public ResponseEntity<ApprovalResponse> decideApproval(
-            HttpServletRequest httpRequest,
-            @RequestHeader(value = DigitalTwinController.TENANT_HEADER, required = false) UUID tenantId,
+            Authentication authentication,
+            @RequestHeader(DigitalTwinController.TENANT_HEADER) UUID tenantId,
             @PathVariable("topologyId") UUID topologyId,
             @PathVariable("experimentId") UUID experimentId,
             @Valid @RequestBody ApprovalDecisionRequest request
     ) {
-        AuthorizedTenantContext auth = authorizationService.authorize(httpRequest, tenantId);
+        String perm = "REJECTED".equalsIgnoreCase(request.decision().trim())
+                ? "experiment.reject"
+                : "experiment.approve";
+        HumanPrincipal principal = identityService.authorizeTenantAction(
+                authentication, tenantId, perm, "experiment:" + experimentId + ":approval");
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(governanceService.decideApproval(auth, topologyId, experimentId, request));
+                .body(governanceService.decideApproval(principal, topologyId, experimentId, request));
     }
 
     @PostMapping(
@@ -179,15 +191,16 @@ public class ChaosGovernanceController {
             produces = MediaType.APPLICATION_JSON_VALUE
     )
     public ResponseEntity<ApprovalResponse> revokeApproval(
-            HttpServletRequest httpRequest,
-            @RequestHeader(value = DigitalTwinController.TENANT_HEADER, required = false) UUID tenantId,
+            Authentication authentication,
+            @RequestHeader(DigitalTwinController.TENANT_HEADER) UUID tenantId,
             @PathVariable("topologyId") UUID topologyId,
             @PathVariable("experimentId") UUID experimentId,
             @PathVariable("approvalId") UUID approvalId,
             @Valid @RequestBody RevokeApprovalRequest request
     ) {
-        AuthorizedTenantContext auth = authorizationService.authorize(httpRequest, tenantId);
-        return ResponseEntity.ok(governanceService.revokeApproval(auth, topologyId, experimentId, approvalId, request));
+        HumanPrincipal principal = identityService.authorizeTenantAction(
+                authentication, tenantId, "experiment.revoke_approval", "approval:" + approvalId);
+        return ResponseEntity.ok(governanceService.revokeApproval(principal, topologyId, experimentId, approvalId, request));
     }
 
     @PostMapping(
@@ -195,13 +208,14 @@ public class ChaosGovernanceController {
             produces = MediaType.APPLICATION_JSON_VALUE
     )
     public ResponseEntity<ExecutionContractResponse> authorizeContract(
-            HttpServletRequest httpRequest,
-            @RequestHeader(value = DigitalTwinController.TENANT_HEADER, required = false) UUID tenantId,
+            Authentication authentication,
+            @RequestHeader(DigitalTwinController.TENANT_HEADER) UUID tenantId,
             @PathVariable("topologyId") UUID topologyId,
             @PathVariable("experimentId") UUID experimentId
     ) {
-        AuthorizedTenantContext auth = authorizationService.authorize(httpRequest, tenantId);
-        return ResponseEntity.ok(governanceService.authorizeExecutionContract(auth, topologyId, experimentId));
+        HumanPrincipal principal = identityService.authorizeTenantAction(
+                authentication, tenantId, "experiment.approve", "experiment:" + experimentId + ":authorize");
+        return ResponseEntity.ok(governanceService.authorizeExecutionContract(principal, topologyId, experimentId));
     }
 
     @PostMapping(
@@ -209,13 +223,14 @@ public class ChaosGovernanceController {
             produces = MediaType.APPLICATION_JSON_VALUE
     )
     public ResponseEntity<ExperimentResponse> cancelExperiment(
-            HttpServletRequest httpRequest,
-            @RequestHeader(value = DigitalTwinController.TENANT_HEADER, required = false) UUID tenantId,
+            Authentication authentication,
+            @RequestHeader(DigitalTwinController.TENANT_HEADER) UUID tenantId,
             @PathVariable("topologyId") UUID topologyId,
             @PathVariable("experimentId") UUID experimentId
     ) {
-        AuthorizedTenantContext auth = authorizationService.authorize(httpRequest, tenantId);
-        return ResponseEntity.ok(governanceService.cancelExperiment(auth, topologyId, experimentId));
+        HumanPrincipal principal = identityService.authorizeTenantAction(
+                authentication, tenantId, "experiment.create", "experiment:" + experimentId + ":cancel");
+        return ResponseEntity.ok(governanceService.cancelExperiment(principal, topologyId, experimentId));
     }
 
     @GetMapping(
@@ -223,23 +238,24 @@ public class ChaosGovernanceController {
             produces = MediaType.APPLICATION_JSON_VALUE
     )
     public ResponseEntity<List<AuditEventResponse>> getAuditHistory(
-            HttpServletRequest httpRequest,
-            @RequestHeader(value = DigitalTwinController.TENANT_HEADER, required = false) UUID tenantId,
+            Authentication authentication,
+            @RequestHeader(DigitalTwinController.TENANT_HEADER) UUID tenantId,
             @PathVariable("topologyId") UUID topologyId,
             @PathVariable("experimentId") UUID experimentId
     ) {
-        AuthorizedTenantContext auth = authorizationService.authorize(httpRequest, tenantId);
-        return ResponseEntity.ok(governanceService.getAuditHistory(auth, topologyId, experimentId));
+        HumanPrincipal principal = identityService.authorizeTenantAction(
+                authentication, tenantId, "audit.read", "experiment:" + experimentId + ":audit");
+        return ResponseEntity.ok(governanceService.getAuditHistory(principal, topologyId, experimentId));
     }
 
-    @ExceptionHandler(DigitalTwinAuthException.class)
-    public ResponseEntity<ApiErrorResponse> handleUnauthorized(DigitalTwinAuthException ex) {
+    @ExceptionHandler(AuthenticationException.class)
+    public ResponseEntity<ApiErrorResponse> handleUnauthorized(AuthenticationException ex) {
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                 .body(new ApiErrorResponse("UNAUTHORIZED", ex.getMessage(), Instant.now()));
     }
 
-    @ExceptionHandler(SecurityException.class)
-    public ResponseEntity<ApiErrorResponse> handleForbidden(SecurityException ex) {
+    @ExceptionHandler({AccessDeniedException.class, SecurityException.class})
+    public ResponseEntity<ApiErrorResponse> handleForbidden(RuntimeException ex) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
                 .body(new ApiErrorResponse("FORBIDDEN", ex.getMessage(), Instant.now()));
     }
@@ -260,6 +276,7 @@ public class ChaosGovernanceController {
             IllegalArgumentException.class,
             IllegalStateException.class,
             MethodArgumentNotValidException.class,
+            MissingRequestHeaderException.class,
             MethodArgumentTypeMismatchException.class,
             HttpMessageNotReadableException.class
     })

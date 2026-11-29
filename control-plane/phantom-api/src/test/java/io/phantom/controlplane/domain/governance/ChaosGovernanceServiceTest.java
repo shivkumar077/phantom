@@ -11,6 +11,7 @@ import io.phantom.controlplane.domain.governance.ChaosGovernanceContracts.Execut
 import io.phantom.controlplane.domain.governance.ChaosGovernanceContracts.ExperimentResponse;
 import io.phantom.controlplane.domain.governance.ChaosGovernanceContracts.PolicyEvaluationResponse;
 import io.phantom.controlplane.domain.governance.ChaosGovernanceContracts.RevokeApprovalRequest;
+import io.phantom.controlplane.domain.identity.HumanPrincipal;
 import io.phantom.controlplane.domain.project.Project;
 import io.phantom.controlplane.domain.tenant.Tenant;
 import io.phantom.controlplane.domain.tenant.TenantRepository;
@@ -23,7 +24,6 @@ import io.phantom.controlplane.domain.topology.DependencyAnalysisContracts.Compo
 import io.phantom.controlplane.domain.topology.DependencyAnalysisContracts.ComponentSummary;
 import io.phantom.controlplane.domain.topology.DependencyAnalysisContracts.SeverityLabel;
 import io.phantom.controlplane.domain.topology.DependencyAnalysisContracts.TopologyQualitySummary;
-import io.phantom.controlplane.domain.topology.DigitalTwinAuthorizationService.AuthorizedTenantContext;
 import io.phantom.controlplane.domain.topology.InfrastructureProvider;
 import io.phantom.controlplane.domain.topology.RelationshipProvenance;
 import io.phantom.controlplane.domain.topology.ScenarioFailureType;
@@ -50,11 +50,13 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -86,8 +88,8 @@ class ChaosGovernanceServiceTest {
     private Topology prodTopology;
     private TopologySnapshot snapStaging;
     private TopologyNode targetPod;
-    private AuthorizedTenantContext authStaging;
-    private AuthorizedTenantContext authProd;
+    private HumanPrincipal alice;
+    private HumanPrincipal bob;
 
     @BeforeEach
     void setUp() {
@@ -119,8 +121,13 @@ class ChaosGovernanceServiceTest {
                 ComponentType.CONTAINER, InfrastructureProvider.KUBERNETES, "us-east-1", null,
                 ComponentLifecycleState.ACTIVE, CriticalityLevel.MEDIUM, Map.of(), Map.of());
 
-        authStaging = new AuthorizedTenantContext(tenantA.getId(), stagingEnv.getId(), UUID.randomUUID());
-        authProd = new AuthorizedTenantContext(tenantA.getId(), prodEnv.getId(), UUID.randomUUID());
+        Set<String> allPerms = Set.of(
+                "policy.read", "policy.manage",
+                "experiment.create", "experiment.read", "experiment.evaluate",
+                "experiment.approve", "experiment.reject", "experiment.revoke_approval",
+                "experiment.authorize_execution", "audit.read");
+        alice = new HumanPrincipal(UUID.randomUUID(), "https://idp.example", "sub-alice", "Alice", tenantA.getId(), allPerms);
+        bob = new HumanPrincipal(UUID.randomUUID(), "https://idp.example", "sub-bob", "Bob", tenantA.getId(), allPerms);
     }
 
     @Test
@@ -128,7 +135,7 @@ class ChaosGovernanceServiceTest {
         ChaosExperiment exp = new ChaosExperiment(
                 UUID.randomUUID(), stagingTopology, snapStaging.getId(), targetPod, null,
                 "pod-test", null, ScenarioFailureType.POD_FAILURE, Map.of(),
-                300, 10, "connector:" + authStaging.connectorId(), null, null,
+                300, 10, "user:" + alice.userId(), null, null,
                 Map.of("strategy", "restart"), List.of("MAX_DURATION_EXCEEDED"));
 
         when(topologyRepository.findByIdAndTenantId(stagingTopology.getId(), tenantA.getId()))
@@ -140,14 +147,14 @@ class ChaosGovernanceServiceTest {
                 .thenReturn(Optional.empty());
         when(snapshotNodeRepository.findAllBySnapshotId(snapStaging.getId()))
                 .thenReturn(List.of(new TopologySnapshotNode(UUID.randomUUID(), snapStaging, targetPod)));
-        when(blastRadiusService.evaluateComponentExposure(authStaging, stagingTopology.getId(), targetPod.getId()))
+        when(blastRadiusService.evaluateComponentExposure(any(), eq(stagingTopology.getId()), eq(targetPod.getId())))
                 .thenReturn(exposure(25.0, SeverityLabel.MODERATE, 2, false));
         when(evaluationRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(experimentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         // 1. Default-deny when no policy exists
         PolicyEvaluationResponse defaultDeny = service.evaluatePolicyAndRisk(
-                authStaging, stagingTopology.getId(), exp.getId());
+                alice, stagingTopology.getId(), exp.getId());
         assertThat(defaultDeny.decision()).isEqualTo("DENY");
         assertThat(defaultDeny.blockingReasons()).anyMatch(r -> r.contains("default-deny"));
 
@@ -159,7 +166,7 @@ class ChaosGovernanceServiceTest {
         ChaosExperiment prodExp = new ChaosExperiment(
                 UUID.randomUUID(), prodTopology, snapStaging.getId(), targetPod, null,
                 "prod-test", null, ScenarioFailureType.POD_FAILURE, Map.of(),
-                300, 10, "connector:" + authProd.connectorId(), null, null, Map.of(), List.of());
+                300, 10, "user:" + alice.userId(), null, null, Map.of(), List.of());
 
         when(topologyRepository.findByIdAndTenantId(prodTopology.getId(), tenantA.getId()))
                 .thenReturn(Optional.of(prodTopology));
@@ -167,11 +174,11 @@ class ChaosGovernanceServiceTest {
                 .thenReturn(Optional.of(prodExp));
         when(policyRepository.findByTenantIdAndEnvironmentId(tenantA.getId(), prodEnv.getId()))
                 .thenReturn(Optional.of(prodPolicy));
-        when(blastRadiusService.evaluateComponentExposure(authProd, prodTopology.getId(), targetPod.getId()))
+        when(blastRadiusService.evaluateComponentExposure(any(), eq(prodTopology.getId()), eq(targetPod.getId())))
                 .thenReturn(exposure(25.0, SeverityLabel.MODERATE, 2, false));
 
         PolicyEvaluationResponse prodDeny = service.evaluatePolicyAndRisk(
-                authProd, prodTopology.getId(), prodExp.getId());
+                alice, prodTopology.getId(), prodExp.getId());
         assertThat(prodDeny.decision()).isEqualTo("DENY");
         assertThat(prodDeny.blockingReasons()).anyMatch(r -> r.contains("PRODUCTION"));
         assertThat(prodDeny.blockingReasons()).anyMatch(r -> r.contains("duration"));
@@ -188,7 +195,7 @@ class ChaosGovernanceServiceTest {
         ChaosExperiment exp = new ChaosExperiment(
                 UUID.randomUUID(), stagingTopology, snapStaging.getId(), targetPod, null,
                 "staging-pod", null, ScenarioFailureType.POD_FAILURE, Map.of(),
-                60, 5, "alice@acme.io", null, null,
+                60, 5, "user:" + alice.userId(), null, null,
                 Map.of("strategy", "restart"), List.of("MAX_DURATION_EXCEEDED"));
 
         when(topologyRepository.findByIdAndTenantId(stagingTopology.getId(), tenantA.getId()))
@@ -200,13 +207,13 @@ class ChaosGovernanceServiceTest {
                 .thenReturn(Optional.of(policy));
         when(snapshotNodeRepository.findAllBySnapshotId(snapStaging.getId()))
                 .thenReturn(List.of(new TopologySnapshotNode(UUID.randomUUID(), snapStaging, targetPod)));
-        when(blastRadiusService.evaluateComponentExposure(authStaging, stagingTopology.getId(), targetPod.getId()))
+        when(blastRadiusService.evaluateComponentExposure(any(), eq(stagingTopology.getId()), eq(targetPod.getId())))
                 .thenReturn(exposure(25.0, SeverityLabel.MODERATE, 1, false));
         when(evaluationRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(experimentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         PolicyEvaluationResponse eval = service.evaluatePolicyAndRisk(
-                authStaging, stagingTopology.getId(), exp.getId());
+                alice, stagingTopology.getId(), exp.getId());
         assertThat(eval.decision()).isEqualTo("ALLOW");
 
         when(evaluationRepository.findTopByExperimentIdAndTenantIdOrderByEvaluatedAtDesc(exp.getId(), tenantA.getId()))
@@ -215,13 +222,13 @@ class ChaosGovernanceServiceTest {
                         "ALLOW", new BigDecimal("25.0"), CriticalityLevel.MEDIUM,
                         List.of(), List.of(), List.of(), Instant.now())));
 
-        service.requestApproval(authStaging, stagingTopology.getId(), exp.getId());
+        service.requestApproval(alice, stagingTopology.getId(), exp.getId());
         assertThat(exp.getLifecycleState()).isEqualTo(ExperimentLifecycleState.AWAITING_APPROVAL);
 
         // Self-approval rejected
         assertThatThrownBy(() -> service.decideApproval(
-                authStaging, stagingTopology.getId(), exp.getId(),
-                new ApprovalDecisionRequest("alice@acme.io", "APPROVED", "lgtm", "SINGLE",
+                alice, stagingTopology.getId(), exp.getId(),
+                new ApprovalDecisionRequest("APPROVED", "lgtm", "SINGLE",
                         Instant.now().plusSeconds(3600))))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("self-approve");
@@ -229,15 +236,15 @@ class ChaosGovernanceServiceTest {
         // Bob approves
         ExperimentApproval bobApproval = new ExperimentApproval(
                 UUID.randomUUID(), tenantA.getId(), exp.getId(), 1L,
-                "bob@acme.io", "APPROVED", "approved", "SINGLE",
+                "user:" + bob.userId(), "APPROVED", "approved", "SINGLE",
                 Instant.now().plusSeconds(3600), Instant.now());
         when(approvalRepository.save(any())).thenReturn(bobApproval);
         when(approvalRepository.findAllByExperimentIdAndExperimentVersionAndTenantId(
                 exp.getId(), 1L, tenantA.getId())).thenReturn(List.of(bobApproval));
 
         ApprovalResponse approved = service.decideApproval(
-                authStaging, stagingTopology.getId(), exp.getId(),
-                new ApprovalDecisionRequest("bob@acme.io", "APPROVED", "approved", "SINGLE",
+                bob, stagingTopology.getId(), exp.getId(),
+                new ApprovalDecisionRequest("APPROVED", "approved", "SINGLE",
                         Instant.now().plusSeconds(3600)));
         assertThat(exp.getLifecycleState()).isEqualTo(ExperimentLifecycleState.APPROVED);
 
@@ -248,7 +255,7 @@ class ChaosGovernanceServiceTest {
         when(contractRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         ExecutionContractResponse contract = service.authorizeExecutionContract(
-                authStaging, stagingTopology.getId(), exp.getId());
+                alice, stagingTopology.getId(), exp.getId());
         assertThat(contract.governanceMode()).isEqualTo("GOVERNANCE_ONLY");
         assertThat(exp.getLifecycleState()).isEqualTo(ExperimentLifecycleState.READY_FOR_EXECUTION);
 
@@ -259,24 +266,26 @@ class ChaosGovernanceServiceTest {
         // Revoking approval reverts READY_FOR_EXECUTION -> AWAITING_APPROVAL
         when(approvalRepository.findByIdAndExperimentIdAndTenantId(
                 bobApproval.getId(), exp.getId(), tenantA.getId())).thenReturn(Optional.of(bobApproval));
-        service.revokeApproval(authStaging, stagingTopology.getId(), exp.getId(), bobApproval.getId(),
-                new RevokeApprovalRequest("sec@acme.io", "window closed"));
+        service.revokeApproval(bob, stagingTopology.getId(), exp.getId(), bobApproval.getId(),
+                new RevokeApprovalRequest("window closed"));
         assertThat(exp.getLifecycleState()).isEqualTo(ExperimentLifecycleState.AWAITING_APPROVAL);
 
         // Material edit bumps version and invalidates prior approvals
         ExperimentResponse bumped = service.updateParametersAndInvalidateApprovals(
-                authStaging, stagingTopology.getId(), exp.getId(), Map.of("ignoreRedundancy", "true"), 45, 3);
+                alice, stagingTopology.getId(), exp.getId(), Map.of("ignoreRedundancy", "true"), 45, 3);
         assertThat(bumped.experimentVersion()).isEqualTo(2L);
         assertThat(bumped.lifecycleState()).isEqualTo(ExperimentLifecycleState.DRAFT);
     }
 
     @Test
     void enforcesCrossTenantIsolationAndAuditImmutability() {
-        AuthorizedTenantContext authB = new AuthorizedTenantContext(tenantB.getId(), UUID.randomUUID(), UUID.randomUUID());
+        HumanPrincipal tenantBUser = new HumanPrincipal(
+                UUID.randomUUID(), "https://idp.example", "sub-b", "Tenant B User",
+                tenantB.getId(), Set.of("experiment.read"));
         when(topologyRepository.findByIdAndTenantId(stagingTopology.getId(), tenantB.getId()))
                 .thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.getExperiment(authB, stagingTopology.getId(), UUID.randomUUID()))
+        assertThatThrownBy(() -> service.getExperiment(tenantBUser, stagingTopology.getId(), UUID.randomUUID()))
                 .isInstanceOf(TopologyNotFoundException.class);
 
         ExperimentAuditEvent audit = new ExperimentAuditEvent(
