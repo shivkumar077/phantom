@@ -65,7 +65,7 @@ class ExperimentRuntimeSecurityAndLifecycleTest {
         Clock clock = Clock.fixed(Instant.parse("2026-11-29T12:00:00Z"), ZoneOffset.UTC);
         ExperimentContractVerifier verifier = new ExperimentContractVerifier(
                 TENANT_ID, ENV_ID, serializer, new Ed25519SignatureVerifier(),
-                keys, new InMemoryReplayProtectionCache(), clock);
+                keys, new InMemoryReplayProtectionCache(clock), clock);
 
         // Valid signed contract with rotated key-v2
         UUID expId = UUID.randomUUID();
@@ -187,7 +187,7 @@ class ExperimentRuntimeSecurityAndLifecycleTest {
 
         ExperimentContractVerifier verifier = new ExperimentContractVerifier(
                 TENANT_ID, ENV_ID, serializer, new Ed25519SignatureVerifier(),
-                keyId -> Optional.of(kp.getPublic()), new InMemoryReplayProtectionCache(), clock);
+                keyId -> Optional.of(kp.getPublic()), new InMemoryReplayProtectionCache(clock), clock);
 
         ExperimentAuditLog auditLog = new ExperimentAuditLog();
         LocalExperimentPolicyEngine policyEngine = new LocalExperimentPolicyEngine(

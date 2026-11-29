@@ -24,7 +24,7 @@
         <maven.compiler.release>21</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
-        <fabric8.version>6.13.4</fabric8.version>
+        <fabric8.version>6.14.0</fabric8.version>
     </properties>
 
     <dependencies>

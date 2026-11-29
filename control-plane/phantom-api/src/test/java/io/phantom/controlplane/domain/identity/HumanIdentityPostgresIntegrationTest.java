@@ -54,7 +54,7 @@ class HumanIdentityPostgresIntegrationTest {
                 .subject("sub-jane")
                 .build();
         HumanPrincipal principal = identityService.authorizeTenantAction(
-                new JwtAuthenticationToken(jwt), tenant.getId(), "role.manage", "membership:" + membership.getId());
+                new JwtAuthenticationToken(jwt, java.util.List.of()), tenant.getId(), "role.manage", "membership:" + membership.getId());
         assertThat(principal.userId()).isEqualTo(user.getId());
         assertThat(principal.permissions()).contains("role.manage", "experiment.approve");
 
