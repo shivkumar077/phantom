@@ -46,4 +46,5 @@
 - **Milestone 8.1 & 8.1.1:** Digital Twin Infrastructure Domain Model, `V5`–`V6` Flyway Migrations, Fail-Closed mTLS Tenant/Environment Authorization, Snapshot Immutability Triggers & Pessimistic Locking — **Complete**
 - **Milestone 8.2.1 & 8.2.2:** Customer-Side Infrastructure Ingestion Framework (`connector-discovery`, `ObservationMetadataFilter`, `DiscoveryScheduler`, PCP `/pcp/v1/discovery/observations`, `V7` Migration) & Read-Only Kubernetes Discovery Adapter (Fabric8 `6.13.4`, `05-discovery-rbac.yaml`) — **Complete**
 - **Milestone 8.2.3:** Topology Reconciliation Engine (`TopologyReconciliationService`, `ReconciliationRun`, `V8` Migration, Safe Stale Handling, Snapshot Integration) — **Complete**
-- **Next Milestone:** Milestone 8.3 — Digital Twin Graph Analysis & Failure Propagation Simulation.
+- **Milestone 8.3:** Dependency Intelligence & Blast-Radius Analysis Engine (`BlastRadiusAnalysisService`, `TopologyGraphProjection`, `RelationshipTraversalPolicy`, `DependencyIntelligenceController`) — **Complete**
+- **Next Milestone:** Milestone 8.4 / 9 — Controlled Chaos Experiments / Digital Twin Visualization.

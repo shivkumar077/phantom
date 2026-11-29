@@ -73,6 +73,6 @@ erDiagram
 
 ## 7. Known Limitations & Future Graph Engine
 
-- No graph traversal, blast-radius scoring, or failure-propagation simulation engine is implemented in M8.1.
-- PostgreSQL serves as the canonical system of record; a dedicated graph engine (or in-memory adjacency projection for simulation) will be evaluated in M8.2+.
+- Graph traversal, blast-radius analysis, exposure scoring, and structural SPOF candidate detection (`M8.3`) are documented in [dependency-intelligence.md](dependency-intelligence.md).
+- PostgreSQL serves as the canonical system of record; a dedicated graph database is not used in M8.x.
 - `X-Phantom-Tenant-Id` header scoping will be superseded by authenticated tenant claims when control-plane user/OIDC authentication is introduced.
