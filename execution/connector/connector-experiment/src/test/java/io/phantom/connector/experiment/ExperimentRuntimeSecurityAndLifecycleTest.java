@@ -322,6 +322,28 @@ class ExperimentRuntimeSecurityAndLifecycleTest {
                 "k1", kp.getPrivate(), serializer);
         assertThat(restartedCoordinator.submitAndExecute(afterKill).getState())
                 .isEqualTo(ExperimentExecutionState.REJECTED);
+
+        // 8. Durable replay protection survives process restart
+        Path replayFile = tempDir.resolve("replay-nonces.json");
+        FileBackedReplayProtectionCache cache1 = new FileBackedReplayProtectionCache(replayFile, clock);
+        ExperimentContractVerifier durableVerifier1 = new ExperimentContractVerifier(
+                TENANT_ID, ENV_ID, serializer, new Ed25519SignatureVerifier(),
+                keyId -> Optional.of(kp.getPublic()), cache1, clock);
+        SignedExperimentExecutionContract replayable = sign(
+                basePayload(UUID.randomUUID(), TENANT_ID, ENV_ID, "STAGING", expId, 1L,
+                        "POD_FAILURE", ExperimentExecutionProfile.DRY_RUN,
+                        List.of(UUID.randomUUID()), Map.of(),
+                        Instant.now(clock), Instant.now(clock).plusSeconds(120), "durable-nonce-1"),
+                "k1", kp.getPrivate(), serializer);
+        assertThat(durableVerifier1.verify(replayable).nonce()).isEqualTo("durable-nonce-1");
+
+        FileBackedReplayProtectionCache cache2 = new FileBackedReplayProtectionCache(replayFile, clock);
+        ExperimentContractVerifier durableVerifier2 = new ExperimentContractVerifier(
+                TENANT_ID, ENV_ID, serializer, new Ed25519SignatureVerifier(),
+                keyId -> Optional.of(kp.getPublic()), cache2, clock);
+        assertThatThrownBy(() -> durableVerifier2.verify(replayable))
+                .isInstanceOf(ExperimentContractVerificationException.class)
+                .hasMessageContaining("Replayed");
     }
 
     private static ExperimentContractPayload basePayload(

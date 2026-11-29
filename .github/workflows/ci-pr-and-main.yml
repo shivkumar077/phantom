@@ -1,0 +1,183 @@
+name: PHANTOM CI & Ephemeral Integration
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phantom-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend-unit-and-build:
+    name: Backend Unit Tests & Package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Test Checkout Helper
+        run: ./mvnw -B -f execution/checkout-helper/pom.xml test
+      - name: Test Runner Manager
+        run: ./mvnw -B -f execution/runner-manager/pom.xml test
+      - name: Test Java Connector (11 modules)
+        run: ./mvnw -B -f execution/connector/pom.xml test
+      - name: Test & Package Control Plane
+        run: ./mvnw -B -f control-plane/phantom-api/pom.xml test package
+      - name: Upload Maven Surefire Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maven-surefire-reports
+          path: |
+            control-plane/phantom-api/target/surefire-reports/**
+            execution/connector/**/target/surefire-reports/**
+            execution/checkout-helper/target/surefire-reports/**
+            execution/runner-manager/target/surefire-reports/**
+
+  postgres-integration:
+    name: PostgreSQL 16 & Flyway Integration
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Run PostgreSQL Testcontainers Integration Suite
+        run: ./mvnw -B -f control-plane/phantom-api/pom.xml test -Dtest="*Postgres*IntegrationTest" -DfailIfNoTests=true
+      - name: Upload PostgreSQL Integration Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: postgres-integration-reports
+          path: control-plane/phantom-api/target/surefire-reports/**
+
+  frontend-validation:
+    name: Frontend Lint, Vitest & Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run test
+      - run: npm run build
+      - name: Upload Frontend Dist
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist/**
+
+  ephemeral-kind-k8s:
+    name: Ephemeral Kind Kubernetes Isolation Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create Ephemeral Kind Cluster
+        uses: helm/kind-action@v1
+        with:
+          cluster_name: phantom-ci
+      - name: Apply Hardened Execution & Discovery Manifests
+        run: |
+          kubectl apply -f infrastructure/kubernetes/00-namespace.yaml
+          kubectl apply -f infrastructure/kubernetes/01-rbac.yaml
+          kubectl apply -f infrastructure/kubernetes/02-resource-quota.yaml
+          kubectl apply -f infrastructure/kubernetes/03-network-policy.yaml
+          kubectl apply -f infrastructure/kubernetes/05-discovery-rbac.yaml
+      - name: Verify ServiceAccount, NetworkPolicy & Disposable Pod Security
+        run: |
+          kubectl -n phantom-execution get sa phantom-runner-untrusted -o jsonpath='{.automountServiceAccountToken}' | grep -q "false"
+          kubectl -n phantom-execution get networkpolicy phantom-runner-default-deny
+          kubectl -n phantom-execution apply -f - <<'EOF'
+          apiVersion: batch/v1
+          kind: Job
+          metadata:
+            name: phantom-ci-isolation-check
+            labels:
+              app.kubernetes.io/name: phantom-runner
+          spec:
+            backoffLimit: 0
+            activeDeadlineSeconds: 30
+            template:
+              metadata:
+                labels:
+                  app.kubernetes.io/name: phantom-runner
+              spec:
+                restartPolicy: Never
+                serviceAccountName: phantom-runner-untrusted
+                automountServiceAccountToken: false
+                hostNetwork: false
+                hostPID: false
+                hostIPC: false
+                securityContext:
+                  runAsNonRoot: true
+                  runAsUser: 10001
+                  runAsGroup: 10001
+                  seccompProfile:
+                    type: RuntimeDefault
+                containers:
+                  - name: validator
+                    image: busybox:1.36.1
+                    command: ["sh", "-c", "id && test ! -f /var/run/secrets/kubernetes.io/serviceaccount/token"]
+                    securityContext:
+                      allowPrivilegeEscalation: false
+                      readOnlyRootFilesystem: true
+                      capabilities:
+                        drop: ["ALL"]
+                    resources:
+                      requests:
+                        cpu: "50m"
+                        memory: "32Mi"
+                      limits:
+                        cpu: "100m"
+                        memory: "64Mi"
+          EOF
+          kubectl -n phantom-execution wait --for=condition=complete job/phantom-ci-isolation-check --timeout=90s
+          kubectl -n phantom-execution delete job phantom-ci-isolation-check
+
+  playwright-e2e:
+    name: Browser E2E (Playwright + Compose Staging)
+    runs-on: ubuntu-latest
+    needs: [backend-unit-and-build, frontend-validation]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Start Postgres + Mock OIDC + Control Plane
+        run: |
+          cp .env.integration.example .env.integration
+          docker compose --env-file .env.integration -f docker-compose.integration.yml up -d postgres oidc-provider
+      - name: Install Playwright & Run Browser Tests
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run test:e2e
+      - name: Upload Playwright Screenshots & Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-e2e-artifacts
+          path: |
+            frontend/playwright-report/**
+            frontend/test-results/**
