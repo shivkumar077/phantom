@@ -10,16 +10,16 @@
 
 - **Backend, Connector, Checkout Helper & Runner Manager:** Java 21+ (compiled with `--release 21`), Spring Boot 3.4.5, Maven Wrapper 3.3.2
 - **Kubernetes Client:** Fabric8 Kubernetes Client `6.13.4` (+ `kubernetes-server-mock`)
-- **Persistence:** Spring Data JPA, Hibernate (`ddl-auto=validate`), Flyway (`V1`–`V9`), PostgreSQL 16
+- **Persistence:** Spring Data JPA, Hibernate (`ddl-auto=validate`), Flyway (`V1`–`V10`), PostgreSQL 16
 - **Frontend:** React 19, TypeScript 5.7, Vite 7, ESLint 9, Prettier 3
 
 ## 3. Repository Structure
 
 - `control-plane/phantom-api/` — Modular monolith Spring Boot API (`io.phantom:phantom-api`):
-  - `domain/{tenant,project,environment,github,job,connector,topology}/`
+  - `domain/{tenant,project,environment,github,job,connector,topology,governance}/`
   - `integrations/github/` — GitHub App JWT auth, webhook HMAC-SHA256 verification, `GitHubCheckRunSyncService` (queued/in_progress/completed Check Run loop)
   - `integrations/pcp/` — `PcpController` (PCP v1 endpoints + `/pcp/v1/jobs/{id}/checkout-token` + `/pcp/v1/discovery/observations`), `ConnectorAuthenticationService`, `ControlPlaneManifestSigner`, `JobDispatchService`, `DiscoveryIngestionService`
-  - `src/main/resources/db/migration/` — `V1`–`V9__create_reliability_simulation_tables.sql`
+  - `src/main/resources/db/migration/` — `V1`–`V10__create_chaos_governance_tables.sql`
 - `execution/connector/` — 9-module Maven Java connector (`connector-discovery` added in M8.2.1)
 - `execution/checkout-helper/` — Independent Maven module (`io.phantom.execution:phantom-checkout-helper`, `TrustedCheckoutService`, `ScopedCheckoutCredential`, `ProcessBuilderGitExecutor`, `WorkspaceStager`, and `transfer/` with `WorkspaceArchivePackager`, `WorkspaceTransferRegistry`, `LocalWorkspaceTransferServer`, `WorkspaceInitClient`)
 - `execution/runner-manager/` — Independent Maven module (`io.phantom.execution:phantom-runner-manager`, Fabric8 K8s Job provisioner, `MavenSurefireResultParser`, `ResultSanitizer`, `JavaUnitTestProfileGuard`)
@@ -48,4 +48,5 @@
 - **Milestone 8.2.3:** Topology Reconciliation Engine (`TopologyReconciliationService`, `ReconciliationRun`, `V8` Migration, Safe Stale Handling, Snapshot Integration) — **Complete**
 - **Milestone 8.3:** Dependency Intelligence & Blast-Radius Analysis Engine (`BlastRadiusAnalysisService`, `TopologyGraphProjection`, `RelationshipTraversalPolicy`, `DependencyIntelligenceController`) — **Complete**
 - **Milestone 9.1:** Reliability Scenario Simulation Engine (`ReliabilitySimulationService`, `ScenarioParameterValidator`, `ReliabilitySimulationController`, `V9` Migration, `SIMULATION_ONLY`) — **Complete**
-- **Next Milestone:** Milestone 9.2+ — Digital Twin / Simulation Frontend Visualization or Controlled Policy-Gated Experiments.
+- **Milestone 9.2:** Chaos Experiment Governance & Safety Engine (`ChaosGovernanceService`, `ChaosGovernanceController`, `V10` Migration, Default-Deny Policies, Approvals, `GOVERNANCE_ONLY` Contracts) — **Complete**
+- **Next Milestone:** Milestone 9.3 / 10 — Digital Twin & Simulation Frontend Visualization / Controlled Execution Integration.
