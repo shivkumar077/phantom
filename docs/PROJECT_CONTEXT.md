@@ -51,4 +51,5 @@
 - **Milestone 9.2:** Chaos Experiment Governance & Safety Engine (`ChaosGovernanceService`, `ChaosGovernanceController`, `V10` Migration, Default-Deny Policies, Approvals, `GOVERNANCE_ONLY` Contracts) — **Complete**
 - **Milestone 9.3:** Human Identity, OIDC Authentication & Enterprise RBAC (`SecurityConfiguration`, `HumanIdentityService`, `IdentityRbacController`, `V11` Migration, `(issuer, subject)` Mapping, Tenant-Scoped Roles/Permissions, Governance Principal Integration) — **Complete**
 - **Milestone 9.4:** Unified Human API Access & Authorization Hardening (Hybrid Human OIDC + Connector mTLS on Digital Twin/Analysis/Simulation, Deny-by-Default Filter Chain, Frontend OIDC PKCE Foundation, `human-api-access.md`) — **Complete**
-- **Next Milestone:** Milestone 10 — Digital Twin & Simulation Frontend Visualization / Controlled Execution Integration.
+- **Milestone 10.1:** Enterprise Reliability Command Center (`frontend/` dark-first UI shell, Digital Twin interactive SVG explorer, Dependency Intelligence, Blast Radius, Non-Destructive Simulations, Experiment Governance & Approvals, Isolated Demo Mode, Vitest suite, `frontend-command-center.md`) — **Complete**
+- **Next Milestone:** Milestone 10.2 — Control-Plane Connector/Project/RBAC-Audit Listing APIs & Controlled Chaos Execution Integration.

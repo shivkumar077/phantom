@@ -1,24 +1,47 @@
-import { Header } from './components/Header';
-import { PlatformStatusCard } from './components/PlatformStatusCard';
+import { AppShell } from './components/shell/AppShell';
+import { CommandCenterProvider, useCommandCenter } from './context/CommandCenterContext';
+import { AuditSecurityView } from './views/AuditSecurityView';
+import { BlastRadiusView } from './views/BlastRadiusView';
+import { ConnectorsView } from './views/ConnectorsView';
+import { DashboardView } from './views/DashboardView';
+import { DependenciesView } from './views/DependenciesView';
+import { DigitalTwinView } from './views/DigitalTwinView';
+import { GovernanceView } from './views/GovernanceView';
+import { SimulationsView } from './views/SimulationsView';
+
+function ActiveView() {
+  const { route } = useCommandCenter();
+
+  switch (route) {
+    case 'dashboard':
+      return <DashboardView />;
+    case 'twin':
+      return <DigitalTwinView />;
+    case 'dependencies':
+      return <DependenciesView />;
+    case 'blast-radius':
+      return <BlastRadiusView />;
+    case 'connectors':
+      return <ConnectorsView />;
+    case 'simulations':
+      return <SimulationsView />;
+    case 'experiments':
+      return <GovernanceView section="experiments" />;
+    case 'approvals':
+      return <GovernanceView section="approvals" />;
+    case 'policies':
+      return <GovernanceView section="policies" />;
+    case 'audit':
+      return <AuditSecurityView />;
+  }
+}
 
 export function App() {
   return (
-    <div className="app-shell">
-      <Header />
-      <main className="main-content">
-        <section className="hero" aria-labelledby="hero-title">
-          <p className="eyebrow">ENTERPRISE RELIABILITY INTELLIGENCE PLATFORM</p>
-          <h1 id="hero-title" className="hero-title">
-            Break systems before they break you.
-          </h1>
-          <p className="hero-subtitle">
-            Hybrid reliability verification for software changes and infrastructure—keeping
-            proprietary source code inside your private execution boundary.
-          </p>
-        </section>
-
-        <PlatformStatusCard />
-      </main>
-    </div>
+    <CommandCenterProvider>
+      <AppShell>
+        <ActiveView />
+      </AppShell>
+    </CommandCenterProvider>
   );
 }
