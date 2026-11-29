@@ -2,6 +2,7 @@ package io.phantom.controlplane.integrations.github.auth;
 
 import io.phantom.controlplane.integrations.github.client.GitHubApiClient;
 import io.phantom.controlplane.integrations.github.config.GitHubAppProperties;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
@@ -22,6 +23,7 @@ public class GitHubAppAuthService {
     private final Clock clock;
     private final Map<Long, GitHubInstallationToken> tokenCache = new ConcurrentHashMap<>();
 
+    @Autowired
     public GitHubAppAuthService(
             GitHubAppJwtGenerator jwtGenerator,
             GitHubApiClient gitHubApiClient,

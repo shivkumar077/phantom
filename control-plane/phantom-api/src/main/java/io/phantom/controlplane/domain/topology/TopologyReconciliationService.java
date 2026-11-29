@@ -3,6 +3,7 @@ package io.phantom.controlplane.domain.topology;
 import io.phantom.controlplane.domain.topology.DigitalTwinAuthorizationService.AuthorizedTenantContext;
 import io.phantom.controlplane.domain.topology.DigitalTwinContracts.ReconcileTopologyRequest;
 import io.phantom.controlplane.domain.topology.DigitalTwinContracts.ReconciliationRunResponse;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -40,6 +41,7 @@ public class TopologyReconciliationService {
     private final ReconciliationRunRepository runRepository;
     private final Clock clock;
 
+    @Autowired
     public TopologyReconciliationService(
             TopologyRepository topologyRepository,
             TopologyNodeRepository nodeRepository,

@@ -1,6 +1,7 @@
 package io.phantom.controlplane.integrations.github.auth;
 
 import io.phantom.controlplane.integrations.github.config.GitHubAppProperties;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
@@ -25,6 +26,7 @@ public class GitHubAppJwtGenerator {
     private final GitHubAppProperties properties;
     private final Clock clock;
 
+    @Autowired
     public GitHubAppJwtGenerator(GitHubAppProperties properties) {
         this(properties, Clock.systemUTC());
     }

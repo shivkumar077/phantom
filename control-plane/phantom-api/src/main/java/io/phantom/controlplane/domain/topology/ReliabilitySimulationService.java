@@ -10,6 +10,7 @@ import io.phantom.controlplane.domain.topology.ReliabilitySimulationContracts.Si
 import io.phantom.controlplane.domain.topology.ReliabilitySimulationContracts.SimulatedImpactItem;
 import io.phantom.controlplane.domain.topology.ReliabilitySimulationContracts.SimulationResultResponse;
 import io.phantom.controlplane.domain.topology.ReliabilitySimulationContracts.SimulationRunResponse;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -51,6 +52,7 @@ public class ReliabilitySimulationService {
     private final SimulationImpactRecordRepository impactRecordRepository;
     private final Clock clock;
 
+    @Autowired
     public ReliabilitySimulationService(
             TopologyRepository topologyRepository,
             TopologyNodeRepository nodeRepository,

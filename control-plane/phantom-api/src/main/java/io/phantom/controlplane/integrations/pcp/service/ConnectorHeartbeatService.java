@@ -6,6 +6,7 @@ import io.phantom.controlplane.domain.connector.ConnectorStatus;
 import io.phantom.controlplane.integrations.pcp.config.PcpProperties;
 import io.phantom.controlplane.integrations.pcp.security.ConnectorPrincipal;
 import io.phantom.controlplane.integrations.pcp.web.PcpServerContracts;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,6 +24,7 @@ public class ConnectorHeartbeatService {
     private final PcpProperties properties;
     private final Clock clock;
 
+    @Autowired
     public ConnectorHeartbeatService(
             ConnectorRepository connectorRepository,
             PcpProperties properties

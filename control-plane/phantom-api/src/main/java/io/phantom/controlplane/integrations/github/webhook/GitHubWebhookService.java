@@ -13,6 +13,7 @@ import io.phantom.controlplane.domain.github.GitHubWebhookEventRepository;
 import io.phantom.controlplane.domain.job.ExecutionJob;
 import io.phantom.controlplane.domain.job.ExecutionJobService;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -41,6 +42,7 @@ public class GitHubWebhookService {
     private final ExecutionJobService executionJobService;
     private final Clock clock;
 
+    @Autowired
     public GitHubWebhookService(
             ObjectMapper objectMapper,
             GitHubWebhookEventRepository webhookEventRepository,

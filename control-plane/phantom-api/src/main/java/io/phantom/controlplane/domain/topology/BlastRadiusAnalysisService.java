@@ -15,6 +15,7 @@ import io.phantom.controlplane.domain.topology.DependencyAnalysisContracts.Topol
 import io.phantom.controlplane.domain.topology.DependencyAnalysisContracts.TruncationReason;
 import io.phantom.controlplane.domain.topology.DigitalTwinAuthorizationService.AuthorizedTenantContext;
 import io.phantom.controlplane.domain.topology.TopologyGraphProjection.TraversalResult;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,6 +46,7 @@ public class BlastRadiusAnalysisService {
     private final ReconciliationRunRepository reconciliationRunRepository;
     private final Clock clock;
 
+    @Autowired
     public BlastRadiusAnalysisService(
             TopologyRepository topologyRepository,
             TopologyNodeRepository nodeRepository,

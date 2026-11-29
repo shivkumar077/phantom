@@ -11,6 +11,7 @@ import io.phantom.controlplane.integrations.pcp.security.ConnectorCertificateAut
 import io.phantom.controlplane.integrations.pcp.security.ConnectorPrincipal;
 import io.phantom.controlplane.integrations.pcp.signing.ManifestSigningKeyProvider;
 import io.phantom.controlplane.integrations.pcp.web.PcpServerContracts;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,6 +36,7 @@ public class ConnectorEnrollmentService {
     private final ManifestSigningKeyProvider signingKeyProvider;
     private final Clock clock;
 
+    @Autowired
     public ConnectorEnrollmentService(
             ConnectorEnrollmentTokenRepository tokenRepository,
             ConnectorRepository connectorRepository,

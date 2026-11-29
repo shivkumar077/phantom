@@ -35,6 +35,7 @@ import io.phantom.controlplane.domain.topology.TopologySnapshot;
 import io.phantom.controlplane.domain.topology.TopologySnapshotNode;
 import io.phantom.controlplane.domain.topology.TopologySnapshotNodeRepository;
 import io.phantom.controlplane.domain.topology.TopologySnapshotRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -79,6 +80,7 @@ public class ChaosGovernanceService {
     private final ExperimentAuditEventRepository auditRepository;
     private final Clock clock;
 
+    @Autowired
     public ChaosGovernanceService(
             TenantRepository tenantRepository,
             ExecutionEnvironmentRepository environmentRepository,

@@ -4,6 +4,7 @@ import io.phantom.controlplane.domain.connector.Connector;
 import io.phantom.controlplane.domain.connector.ConnectorRepository;
 import io.phantom.controlplane.domain.connector.ConnectorStatus;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.security.GeneralSecurityException;
@@ -29,6 +30,7 @@ public class ConnectorAuthenticationService {
     private final ConnectorRepository connectorRepository;
     private final Clock clock;
 
+    @Autowired
     public ConnectorAuthenticationService(ConnectorRepository connectorRepository) {
         this(connectorRepository, Clock.systemUTC());
     }
