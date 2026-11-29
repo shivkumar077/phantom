@@ -123,7 +123,7 @@ public class ReliabilitySimulationService {
                 validatedParams,
                 request.severity() != null ? request.severity() : targetNode.getCriticality(),
                 request.enabled() == null || request.enabled(),
-                "connector:" + auth.connectorId()
+                auth.actorIdentity()
         );
         return toScenarioResponse(scenarioRepository.save(scenario));
     }

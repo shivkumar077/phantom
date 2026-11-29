@@ -133,7 +133,7 @@ public class DigitalTwinService {
                     "Project " + projectId + " not found for tenant " + auth.tenantId());
         }
         return topologyRepository.findAllByTenantIdAndProjectId(auth.tenantId(), projectId).stream()
-                .filter(t -> Objects.equals(t.getEnvironment().getId(), auth.environmentId()))
+                .filter(t -> auth.environmentId() == null || Objects.equals(t.getEnvironment().getId(), auth.environmentId()))
                 .map(DigitalTwinService::toTopologyResponse)
                 .toList();
     }

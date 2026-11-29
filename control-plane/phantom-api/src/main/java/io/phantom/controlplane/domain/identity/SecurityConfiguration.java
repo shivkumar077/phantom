@@ -29,7 +29,9 @@ import java.util.List;
  * 2) Public health & HMAC-verified GitHub webhooks
  * 3) Human OIDC JWT Resource Server (/api/v1/me/**, /api/v1/tenants/**, /api/v1/roles/**,
  *    /api/v1/safety-policy, /api/v1/environments/{id}/safety-policy, /api/v1/topologies/{id}/experiments/**)
- * 4) Existing connector-authenticated Digital Twin topology/analysis/simulation endpoints
+ * 4) Hybrid Human OIDC JWT / Connector mTLS Digital Twin, Analysis & Simulation endpoints
+ *    (/api/v1/projects/{id}/topologies/**, /api/v1/topologies/**)
+ * 5) Deny-by-default fallback for any unmapped /api/v1/** route
  */
 @Configuration
 @EnableConfigurationProperties(OidcSecurityProperties.class)
@@ -50,7 +52,7 @@ public class SecurityConfiguration {
     @Order(2)
     SecurityFilterChain publicHealthAndWebhookFilterChain(HttpSecurity http) throws Exception {
         return http
-                .securityMatcher("/api/v1/health", "/actuator/health/**", "/api/v1/webhooks/github")
+                .securityMatcher("/api/v1/health", "/actuator/health/**", "/api/v1/integrations/github/**")
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
@@ -77,13 +79,38 @@ public class SecurityConfiguration {
     }
 
     @Bean
-    @Order(4)
-    SecurityFilterChain digitalTwinMtlsFilterChain(HttpSecurity http) throws Exception {
+    @Order(5)
+    SecurityFilterChain fallbackDenyFilterChain(HttpSecurity http) throws Exception {
         return http
                 .securityMatcher("/api/v1/**")
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(auth -> auth.anyRequest().denyAll())
+                .build();
+    }
+
+    @Bean
+    @Order(4)
+    SecurityFilterChain digitalTwinHybridFilterChain(HttpSecurity http) throws Exception {
+        return http
+                .securityMatcher("/api/v1/projects/*/topologies/**", "/api/v1/topologies/**")
+                .csrf(AbstractHttpConfigurer::disable)
+                .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                // Allows mTLS connector requests (validated in DigitalTwinAuthorizationService) OR
+                // OIDC Bearer JWTs (validated here by OAuth2 Resource Server before reaching controllers).
                 .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
+                .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()))
+                .build();
+    }
+
+    @Bean
+    @Order(5)
+    SecurityFilterChain fallbackDenyFilterChain(HttpSecurity http) throws Exception {
+        return http
+                .securityMatcher("/api/v1/**")
+                .csrf(AbstractHttpConfigurer::disable)
+                .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(auth -> auth.anyRequest().denyAll())
                 .build();
     }
 

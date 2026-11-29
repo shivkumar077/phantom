@@ -56,7 +56,7 @@ class DigitalTwinControllerTest {
     @Test
     void rejectsMissingAuthenticationWithUnauthorized() throws Exception {
         UUID projectId = UUID.randomUUID();
-        when(authorizationService.authorize(any(), any()))
+        when(authorizationService.authorize(any(), any(), any(), any(), any()))
                 .thenThrow(new DigitalTwinAuthException("Missing mTLS client certificate authentication"));
 
         mockMvc.perform(get("/api/v1/projects/{projectId}/topologies", projectId))
@@ -68,7 +68,7 @@ class DigitalTwinControllerTest {
     void rejectsUnauthorizedTenantHeaderWithForbidden() throws Exception {
         UUID projectId = UUID.randomUUID();
         UUID unauthorizedTenantId = UUID.randomUUID();
-        when(authorizationService.authorize(any(), eq(unauthorizedTenantId)))
+        when(authorizationService.authorize(any(), any(), eq(unauthorizedTenantId), any(), any()))
                 .thenThrow(new SecurityException("Authenticated principal is not authorized for tenant"));
 
         mockMvc.perform(get("/api/v1/projects/{projectId}/topologies", projectId)
@@ -85,7 +85,7 @@ class DigitalTwinControllerTest {
         UUID topologyId = UUID.randomUUID();
         AuthorizedTenantContext auth = new AuthorizedTenantContext(tenantId, envId, UUID.randomUUID());
 
-        when(authorizationService.authorize(any(), eq(tenantId))).thenReturn(auth);
+        when(authorizationService.authorize(any(), any(), eq(tenantId), any(), any())).thenReturn(auth);
 
         TopologyResponse topology = new TopologyResponse(
                 topologyId, tenantId, projectId, envId, "core-infra", "Core graph",
@@ -131,7 +131,7 @@ class DigitalTwinControllerTest {
         UUID topologyId = UUID.randomUUID();
         AuthorizedTenantContext auth = new AuthorizedTenantContext(tenantId, UUID.randomUUID(), UUID.randomUUID());
 
-        when(authorizationService.authorize(any(), eq(tenantId))).thenReturn(auth);
+        when(authorizationService.authorize(any(), any(), eq(tenantId), any(), any())).thenReturn(auth);
 
         mockMvc.perform(post("/api/v1/topologies/{topologyId}/nodes", topologyId)
                         .header(DigitalTwinController.TENANT_HEADER, tenantId.toString())
@@ -167,7 +167,7 @@ class DigitalTwinControllerTest {
         UUID snapshotId = UUID.randomUUID();
         AuthorizedTenantContext auth = new AuthorizedTenantContext(tenantId, envId, UUID.randomUUID());
 
-        when(authorizationService.authorize(any(), eq(tenantId))).thenReturn(auth);
+        when(authorizationService.authorize(any(), any(), eq(tenantId), any(), any())).thenReturn(auth);
 
         ObservationResponse obs = new ObservationResponse(
                 UUID.randomUUID(), tenantId, envId, topologyId, "rds-1",

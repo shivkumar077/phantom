@@ -55,19 +55,19 @@ class DependencyIntelligenceControllerTest {
         UUID componentId = UUID.randomUUID();
 
         org.mockito.Mockito.doThrow(new DigitalTwinAuthException("Missing mTLS"))
-                .when(authorizationService).authorize(any(), any());
+                .when(authorizationService).authorize(any(), any(), any(), any(), any());
         mockMvc.perform(get("/api/v1/topologies/{id}/analysis/components/{c}/exposure", topologyId, componentId))
                 .andExpect(status().isUnauthorized());
 
         UUID tenantId = UUID.randomUUID();
         org.mockito.Mockito.doThrow(new SecurityException("Unauthorized tenant"))
-                .when(authorizationService).authorize(any(), eq(tenantId));
+                .when(authorizationService).authorize(any(), any(), eq(tenantId), any(), any());
         mockMvc.perform(get("/api/v1/topologies/{id}/analysis/components/{c}/exposure", topologyId, componentId)
                         .header(DigitalTwinController.TENANT_HEADER, tenantId.toString()))
                 .andExpect(status().isForbidden());
 
         AuthorizedTenantContext auth = new AuthorizedTenantContext(tenantId, UUID.randomUUID(), UUID.randomUUID());
-        org.mockito.Mockito.doReturn(auth).when(authorizationService).authorize(any(), eq(tenantId));
+        org.mockito.Mockito.doReturn(auth).when(authorizationService).authorize(any(), any(), eq(tenantId), any(), any());
 
         // maxDepth = 50 (> HARD_MAX_DEPTH 10) rejected by Bean Validation
         mockMvc.perform(post("/api/v1/topologies/{id}/analysis/blast-radius", topologyId)
@@ -84,7 +84,7 @@ class DependencyIntelligenceControllerTest {
         UUID topologyId = UUID.randomUUID();
         UUID componentId = UUID.randomUUID();
         AuthorizedTenantContext auth = new AuthorizedTenantContext(tenantId, UUID.randomUUID(), UUID.randomUUID());
-        when(authorizationService.authorize(any(), eq(tenantId))).thenReturn(auth);
+        when(authorizationService.authorize(any(), any(), eq(tenantId), any(), any())).thenReturn(auth);
 
         ComponentSummary target = new ComponentSummary(
                 componentId, "ext://db", "orders-db", ComponentType.DATABASE,

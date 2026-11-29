@@ -54,19 +54,19 @@ class ReliabilitySimulationControllerTest {
     void enforcesAuthAndServesScenarioAndSimulationEndpoints() throws Exception {
         UUID topologyId = UUID.randomUUID();
         doThrow(new DigitalTwinAuthException("Missing mTLS"))
-                .when(authorizationService).authorize(any(), any());
+                .when(authorizationService).authorize(any(), any(), any(), any(), any());
         mockMvc.perform(get("/api/v1/topologies/{id}/scenarios", topologyId))
                 .andExpect(status().isUnauthorized());
 
         UUID tenantId = UUID.randomUUID();
         doThrow(new SecurityException("Forbidden tenant"))
-                .when(authorizationService).authorize(any(), eq(tenantId));
+                .when(authorizationService).authorize(any(), any(), eq(tenantId), any(), any());
         mockMvc.perform(get("/api/v1/topologies/{id}/scenarios", topologyId)
                         .header(DigitalTwinController.TENANT_HEADER, tenantId.toString()))
                 .andExpect(status().isForbidden());
 
         AuthorizedTenantContext auth = new AuthorizedTenantContext(tenantId, UUID.randomUUID(), UUID.randomUUID());
-        doReturn(auth).when(authorizationService).authorize(any(), eq(tenantId));
+        doReturn(auth).when(authorizationService).authorize(any(), any(), eq(tenantId), any(), any());
 
         UUID scenarioId = UUID.randomUUID();
         UUID targetId = UUID.randomUUID();

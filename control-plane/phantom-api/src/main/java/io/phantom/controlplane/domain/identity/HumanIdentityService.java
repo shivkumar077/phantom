@@ -1,6 +1,7 @@
 package io.phantom.controlplane.domain.identity;
 
 import io.phantom.controlplane.domain.topology.TopologyNotFoundException;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.core.Authentication;
@@ -32,6 +33,7 @@ public class HumanIdentityService {
     private final RbacAuditEventRepository auditRepository;
     private final Clock clock;
 
+    @Autowired
     public HumanIdentityService(
             ExternalIdentityRepository externalIdentityRepository,
             TenantMembershipRepository membershipRepository,

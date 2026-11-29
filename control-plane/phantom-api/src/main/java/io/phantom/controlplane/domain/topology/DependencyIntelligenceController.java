@@ -15,6 +15,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -55,11 +58,13 @@ public class DependencyIntelligenceController {
     )
     public ResponseEntity<BlastRadiusResponse> analyzeBlastRadius(
             HttpServletRequest httpRequest,
+            Authentication authentication,
             @RequestHeader(value = DigitalTwinController.TENANT_HEADER, required = false) UUID tenantId,
             @PathVariable("topologyId") UUID topologyId,
             @Valid @RequestBody BlastRadiusRequest request
     ) {
-        AuthorizedTenantContext auth = authorizationService.authorize(httpRequest, tenantId);
+        AuthorizedTenantContext auth = authorizationService.authorize(
+                httpRequest, authentication, tenantId, "topology.read", "topology:" + topologyId + ":blast-radius");
         return ResponseEntity.ok(analysisService.analyzeBlastRadius(auth, topologyId, request));
     }
 
@@ -70,22 +75,26 @@ public class DependencyIntelligenceController {
     )
     public ResponseEntity<BlastRadiusResponse> analyzeDependencies(
             HttpServletRequest httpRequest,
+            Authentication authentication,
             @RequestHeader(value = DigitalTwinController.TENANT_HEADER, required = false) UUID tenantId,
             @PathVariable("topologyId") UUID topologyId,
             @Valid @RequestBody DependencyQueryRequest request
     ) {
-        AuthorizedTenantContext auth = authorizationService.authorize(httpRequest, tenantId);
+        AuthorizedTenantContext auth = authorizationService.authorize(
+                httpRequest, authentication, tenantId, "topology.read", "topology:" + topologyId + ":dependencies");
         return ResponseEntity.ok(analysisService.analyzeDependencies(auth, topologyId, request));
     }
 
     @GetMapping(value = "/components/{componentId}/exposure", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ComponentExposureResponse> evaluateComponentExposure(
             HttpServletRequest httpRequest,
+            Authentication authentication,
             @RequestHeader(value = DigitalTwinController.TENANT_HEADER, required = false) UUID tenantId,
             @PathVariable("topologyId") UUID topologyId,
             @PathVariable("componentId") UUID componentId
     ) {
-        AuthorizedTenantContext auth = authorizationService.authorize(httpRequest, tenantId);
+        AuthorizedTenantContext auth = authorizationService.authorize(
+                httpRequest, authentication, tenantId, "topology.read", "topology:" + topologyId + ":exposure:" + componentId);
         return ResponseEntity.ok(analysisService.evaluateComponentExposure(auth, topologyId, componentId));
     }
 
@@ -96,22 +105,24 @@ public class DependencyIntelligenceController {
     )
     public ResponseEntity<SinglePointOfFailureResponse> detectSinglePointsOfFailure(
             HttpServletRequest httpRequest,
+            Authentication authentication,
             @RequestHeader(value = DigitalTwinController.TENANT_HEADER, required = false) UUID tenantId,
             @PathVariable("topologyId") UUID topologyId,
             @Valid @RequestBody(required = false) SinglePointOfFailureRequest request
     ) {
-        AuthorizedTenantContext auth = authorizationService.authorize(httpRequest, tenantId);
+        AuthorizedTenantContext auth = authorizationService.authorize(
+                httpRequest, authentication, tenantId, "topology.read", "topology:" + topologyId + ":spof");
         return ResponseEntity.ok(analysisService.detectSinglePointsOfFailure(auth, topologyId, request));
     }
 
-    @ExceptionHandler(DigitalTwinAuthException.class)
-    public ResponseEntity<ApiErrorResponse> handleUnauthorized(DigitalTwinAuthException ex) {
+    @ExceptionHandler({DigitalTwinAuthException.class, AuthenticationException.class})
+    public ResponseEntity<ApiErrorResponse> handleUnauthorized(Exception ex) {
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                 .body(new ApiErrorResponse("UNAUTHORIZED", ex.getMessage(), Instant.now()));
     }
 
-    @ExceptionHandler(SecurityException.class)
-    public ResponseEntity<ApiErrorResponse> handleForbidden(SecurityException ex) {
+    @ExceptionHandler({SecurityException.class, AccessDeniedException.class})
+    public ResponseEntity<ApiErrorResponse> handleForbidden(Exception ex) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
                 .body(new ApiErrorResponse("FORBIDDEN", ex.getMessage(), Instant.now()));
     }

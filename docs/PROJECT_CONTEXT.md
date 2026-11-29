@@ -50,4 +50,5 @@
 - **Milestone 9.1:** Reliability Scenario Simulation Engine (`ReliabilitySimulationService`, `ScenarioParameterValidator`, `ReliabilitySimulationController`, `V9` Migration, `SIMULATION_ONLY`) — **Complete**
 - **Milestone 9.2:** Chaos Experiment Governance & Safety Engine (`ChaosGovernanceService`, `ChaosGovernanceController`, `V10` Migration, Default-Deny Policies, Approvals, `GOVERNANCE_ONLY` Contracts) — **Complete**
 - **Milestone 9.3:** Human Identity, OIDC Authentication & Enterprise RBAC (`SecurityConfiguration`, `HumanIdentityService`, `IdentityRbacController`, `V11` Migration, `(issuer, subject)` Mapping, Tenant-Scoped Roles/Permissions, Governance Principal Integration) — **Complete**
+- **Milestone 9.4:** Unified Human API Access & Authorization Hardening (Hybrid Human OIDC + Connector mTLS on Digital Twin/Analysis/Simulation, Deny-by-Default Filter Chain, Frontend OIDC PKCE Foundation, `human-api-access.md`) — **Complete**
 - **Next Milestone:** Milestone 10 — Digital Twin & Simulation Frontend Visualization / Controlled Execution Integration.
