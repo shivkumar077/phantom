@@ -107,6 +107,17 @@ public class ChaosGovernanceController {
                 .body(governanceService.createExperiment(principal, topologyId, request));
     }
 
+    @GetMapping(value = "/topologies/{topologyId}/experiments", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<List<ExperimentResponse>> listExperiments(
+            Authentication authentication,
+            @RequestHeader(DigitalTwinController.TENANT_HEADER) UUID tenantId,
+            @PathVariable("topologyId") UUID topologyId
+    ) {
+        HumanPrincipal principal = identityService.authorizeTenantAction(
+                authentication, tenantId, "experiment.read", "topology:" + topologyId + ":experiments");
+        return ResponseEntity.ok(governanceService.listExperiments(principal, topologyId));
+    }
+
     @GetMapping(value = "/topologies/{topologyId}/experiments/{experimentId}", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ExperimentResponse> getExperiment(
             Authentication authentication,

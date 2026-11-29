@@ -10,12 +10,11 @@ export function ConnectorsView() {
       subtitle="Outbound-only mTLS Java connectors executing inside private customer boundaries."
     >
       {mode === 'live' && (
-        <div className="alert-box warn">
+        <div className="alert-box info">
           <span>
-            <strong>Backend Endpoint Gap:</strong> Connector endpoints currently operate on{' '}
-            <span className="mono">/pcp/v1/**</span> using mTLS client certificates. A human
-            OIDC-authenticated <span className="mono">GET /api/v1/connectors</span> control-plane
-            listing endpoint is not yet implemented on the backend.
+            Live mode loads registered connectors from <span className="mono">GET /api/v1/connectors</span>{' '}
+            (tenant-scoped, OIDC-authenticated). Private keys, certificate fingerprints, and enrollment
+            tokens are never exposed.
           </span>
         </div>
       )}

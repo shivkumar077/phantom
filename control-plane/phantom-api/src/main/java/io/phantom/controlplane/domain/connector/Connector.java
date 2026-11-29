@@ -150,6 +150,10 @@ public class Connector {
         return status;
     }
 
+    public String getCapabilities() {
+        return capabilities;
+    }
+
     public Instant getLastHeartbeatAt() {
         return lastHeartbeatAt;
     }

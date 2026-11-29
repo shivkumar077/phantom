@@ -1,0 +1,71 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: phantom-it-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-phantom}
+      POSTGRES_USER: ${POSTGRES_USER:-phantom}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-phantom_local_dev}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - phantom_it_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-phantom} -d ${POSTGRES_DB:-phantom}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  oidc-provider:
+    image: ghcr.io/navikt/mock-oauth2-server:2.1.10
+    container_name: phantom-it-oidc
+    environment:
+      SERVER_PORT: 8081
+      JSON_CONFIG: |
+        {
+          "interactiveLogin": true,
+          "httpServer": "NettyWrapper",
+          "tokenCallbacks": [
+            {
+              "issuerId": "default",
+              "requestMappings": [
+                {
+                  "requestParam": "scope",
+                  "match": ".*",
+                  "claims": {
+                    "aud": ["phantom-api"]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+    ports:
+      - "${OIDC_PORT:-8081}:8081"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:8081/default/.well-known/openid-configuration || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  phantom-api:
+    build:
+      context: ./control-plane/phantom-api
+    container_name: phantom-it-api
+    depends_on:
+      postgres:
+        condition: service_healthy
+      oidc-provider:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-phantom}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-phantom}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-phantom_local_dev}
+      PHANTOM_OIDC_ISSUER_URI: http://localhost:${OIDC_PORT:-8081}/default
+      PHANTOM_OIDC_JWK_SET_URI: http://oidc-provider:8081/default/jwks
+    ports:
+      - "${API_PORT:-8080}:8080"
+
+volumes:
+  phantom_it_pg_data:
+    driver: local

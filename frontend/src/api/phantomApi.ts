@@ -11,9 +11,12 @@ import type {
   ExecutionContractResponse,
   ExperimentResponse,
   HealthResponse,
+  LiveConnectorResponse,
   MembershipResponse,
   ObservationResponse,
   PolicyEvaluationResponse,
+  ProjectSummaryResponse,
+  RbacAuditEventResponse,
   ReconciliationRunResponse,
   RoleResponse,
   SafetyPolicyResponse,
@@ -27,6 +30,7 @@ import type {
   TopologyNodeResponse,
   TopologyResponse,
   UserProfileResponse,
+  EnvironmentSummaryResponse,
 } from './types';
 
 export async function fetchHealth(signal?: AbortSignal): Promise<HealthResponse> {
@@ -47,6 +51,27 @@ export const phantomApi = {
     apiRequest<MembershipResponse[]>('/api/v1/me/memberships', { signal }),
 
   listRoles: (signal?: AbortSignal) => apiRequest<RoleResponse[]>('/api/v1/roles', { signal }),
+
+  listProjects: (tenantId: string, signal?: AbortSignal) =>
+    apiRequest<ProjectSummaryResponse[]>('/api/v1/projects', { tenantId, signal }),
+
+  listEnvironments: (tenantId: string, projectId?: string, signal?: AbortSignal) =>
+    apiRequest<EnvironmentSummaryResponse[]>(
+      projectId ? `/api/v1/environments?projectId=${encodeURIComponent(projectId)}` : '/api/v1/environments',
+      { tenantId, signal },
+    ),
+
+  listConnectors: (tenantId: string, signal?: AbortSignal) =>
+    apiRequest<LiveConnectorResponse[]>('/api/v1/connectors', { tenantId, signal }),
+
+  listRbacAuditEvents: (tenantId: string, signal?: AbortSignal) =>
+    apiRequest<RbacAuditEventResponse[]>('/api/v1/rbac/audit-events', { tenantId, signal }),
+
+  listExperiments: (tenantId: string, topologyId: string, signal?: AbortSignal) =>
+    apiRequest<ExperimentResponse[]>(`/api/v1/topologies/${topologyId}/experiments`, {
+      tenantId,
+      signal,
+    }),
 
   listProjectTopologies: (tenantId: string, projectId: string, signal?: AbortSignal) =>
     apiRequest<TopologyResponse[]>(`/api/v1/projects/${projectId}/topologies`, { tenantId, signal }),

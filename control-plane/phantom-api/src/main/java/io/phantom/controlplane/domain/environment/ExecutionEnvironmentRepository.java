@@ -13,4 +13,6 @@ public interface ExecutionEnvironmentRepository extends JpaRepository<ExecutionE
     Optional<ExecutionEnvironment> findByIdAndTenantId(UUID id, UUID tenantId);
 
     List<ExecutionEnvironment> findAllByTenantIdAndProjectId(UUID tenantId, UUID projectId);
+
+    List<ExecutionEnvironment> findAllByTenantId(UUID tenantId);
 }

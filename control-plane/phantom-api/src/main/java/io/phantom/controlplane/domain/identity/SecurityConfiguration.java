@@ -67,6 +67,10 @@ public class SecurityConfiguration {
                         "/api/v1/me/**",
                         "/api/v1/tenants/**",
                         "/api/v1/roles/**",
+                        "/api/v1/projects",
+                        "/api/v1/environments",
+                        "/api/v1/connectors",
+                        "/api/v1/rbac/**",
                         "/api/v1/safety-policy",
                         "/api/v1/environments/*/safety-policy",
                         "/api/v1/topologies/*/experiments/**"

@@ -258,6 +258,17 @@ public class ChaosGovernanceService {
     }
 
     @Transactional(readOnly = true)
+    public List<ExperimentResponse> listExperiments(HumanPrincipal principal, UUID topologyId) {
+        requirePermission(principal, "experiment.read");
+        requireTenantTopology(principal, topologyId);
+        return experimentRepository.findAllByTopologyIdAndTenantIdOrderByCreatedAtDesc(
+                        topologyId, principal.tenantId())
+                .stream()
+                .map(ChaosGovernanceService::toExperimentResponse)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
     public ExperimentResponse getExperiment(HumanPrincipal principal, UUID topologyId, UUID experimentId) {
         requirePermission(principal, "experiment.read");
         return toExperimentResponse(requireTenantExperiment(principal, topologyId, experimentId));

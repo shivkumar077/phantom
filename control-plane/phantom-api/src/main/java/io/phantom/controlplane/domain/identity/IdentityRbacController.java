@@ -1,6 +1,7 @@
 package io.phantom.controlplane.domain.identity;
 
 import io.phantom.controlplane.domain.topology.DigitalTwinContracts.ApiErrorResponse;
+import io.phantom.controlplane.domain.topology.DigitalTwinController;
 import io.phantom.controlplane.domain.topology.TopologyConflictException;
 import io.phantom.controlplane.domain.topology.TopologyNotFoundException;
 import jakarta.validation.Valid;
@@ -19,6 +20,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -123,6 +125,25 @@ public class IdentityRbacController {
         return ResponseEntity.ok(roles);
     }
 
+    @GetMapping("/rbac/audit-events")
+    public ResponseEntity<List<RbacAuditEventResponse>> listRbacAuditEvents(
+            Authentication authentication,
+            @RequestHeader(DigitalTwinController.TENANT_HEADER) UUID tenantId
+    ) {
+        List<RbacAuditEventResponse> events = identityService.listRbacAuditEvents(authentication, tenantId).stream()
+                .map(ev -> new RbacAuditEventResponse(
+                        ev.getId(),
+                        ev.getTenantId(),
+                        ev.getActorUserId(),
+                        ev.getAction(),
+                        ev.getTargetResource(),
+                        ev.getOutcome(),
+                        ev.getCreatedAt()
+                ))
+                .toList();
+        return ResponseEntity.ok(events);
+    }
+
     private static MembershipResponse toMembershipResponse(TenantMembership membership) {
         Set<String> roleNames = membership.getRoles().stream()
                 .map(RbacRole::getName)
@@ -218,6 +239,17 @@ public class IdentityRbacController {
             String description,
             boolean systemRole,
             List<String> permissions
+    ) {
+    }
+
+    public record RbacAuditEventResponse(
+            UUID id,
+            UUID tenantId,
+            UUID actorUserId,
+            String action,
+            String targetResource,
+            String outcome,
+            Instant createdAt
     ) {
     }
 }

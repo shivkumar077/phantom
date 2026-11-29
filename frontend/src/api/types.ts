@@ -516,6 +516,47 @@ export interface AuditEventResponse {
 
 // View-level connector representation (populated from Demo Mode fixtures;
 // human control-plane connector listing endpoint is not yet implemented on backend).
+export interface ProjectSummaryResponse {
+  id: string;
+  tenantId: string;
+  name: string;
+  slug: string;
+  repositoryUrl: string | null;
+  createdAt: string;
+}
+
+export interface EnvironmentSummaryResponse {
+  id: string;
+  tenantId: string;
+  projectId: string;
+  name: string;
+  environmentType: string;
+  status: string;
+}
+
+export interface LiveConnectorResponse {
+  id: string;
+  tenantId: string;
+  projectId: string | null;
+  environmentId: string;
+  environmentName: string;
+  status: ConnectorSummary['status'];
+  connectorVersion: string | null;
+  protocolVersion: string | null;
+  capabilities: string | null;
+  lastHeartbeatAt: string | null;
+}
+
+export interface RbacAuditEventResponse {
+  id: string;
+  tenantId: string | null;
+  actorUserId: string | null;
+  action: string;
+  targetResource: string;
+  outcome: string;
+  createdAt: string;
+}
+
 export interface ConnectorSummary {
   id: string;
   name: string;

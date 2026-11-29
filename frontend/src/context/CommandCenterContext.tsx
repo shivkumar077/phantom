@@ -331,13 +331,14 @@ export function CommandCenterProvider({ children }: { children: ReactNode }) {
       setDataLoading(true);
       setDataError(null);
       try {
-        const [topo, nodeList, edgeList, snapList, recList, scenList] = await Promise.all([
+        const [topo, nodeList, edgeList, snapList, recList, scenList, expList] = await Promise.all([
           phantomApi.getTopology(selectedTenantId, topologyId.trim()),
           phantomApi.listNodes(selectedTenantId, topologyId.trim()),
           phantomApi.listEdges(selectedTenantId, topologyId.trim()),
           phantomApi.listSnapshots(selectedTenantId, topologyId.trim()),
           phantomApi.listReconciliations(selectedTenantId, topologyId.trim()),
           phantomApi.listScenarios(selectedTenantId, topologyId.trim()),
+          phantomApi.listExperiments(selectedTenantId, topologyId.trim()).catch(() => []),
         ]);
         setTopologies((prev) =>
           prev.some((item) => item.id === topo.id) ? prev : [topo, ...prev],
@@ -349,6 +350,10 @@ export function CommandCenterProvider({ children }: { children: ReactNode }) {
         setSnapshots(snapList);
         setReconciliations(recList);
         setScenarios(scenList);
+        setExperiments(expList);
+        if (expList[0]) {
+          setSelectedExperimentId((prev) => prev || expList[0].id);
+        }
       } catch (err) {
         setDataError(err instanceof Error ? err.message : 'Failed to load topology workspace.');
       } finally {
@@ -387,10 +392,30 @@ export function CommandCenterProvider({ children }: { children: ReactNode }) {
     setDataLoading(true);
     setDataError(null);
     try {
-      const policy = selectedEnvironmentId
-        ? await phantomApi.getEnvironmentSafetyPolicy(selectedTenantId, selectedEnvironmentId)
-        : await phantomApi.getTenantSafetyPolicy(selectedTenantId);
+      const [policy, liveConnectors] = await Promise.all([
+        selectedEnvironmentId
+          ? phantomApi.getEnvironmentSafetyPolicy(selectedTenantId, selectedEnvironmentId)
+          : phantomApi.getTenantSafetyPolicy(selectedTenantId),
+        phantomApi.listConnectors(selectedTenantId).catch(() => []),
+      ]);
       setSafetyPolicy(policy);
+      setConnectors(
+        liveConnectors.map((c) => ({
+          id: c.id,
+          name: `connector-${c.id.slice(0, 8)}`,
+          clusterName: c.environmentName,
+          tenantId: c.tenantId,
+          environmentId: c.environmentId,
+          environmentName: c.environmentName,
+          status: c.status,
+          connectorVersion: c.connectorVersion ?? 'unknown',
+          protocolVersion: c.protocolVersion ?? 'PCP/1.0',
+          capabilities: c.capabilities ? c.capabilities.split(',').map((s) => s.trim()) : [],
+          discoveryStatus: c.lastHeartbeatAt ? `Last heartbeat ${c.lastHeartbeatAt}` : 'No heartbeat recorded',
+          lastHeartbeatAt: c.lastHeartbeatAt ?? 'N/A',
+          recentEvents: [],
+        })),
+      );
     } catch (err) {
       if (err instanceof ApiClientError && err.status === 404) {
         setSafetyPolicy(null);

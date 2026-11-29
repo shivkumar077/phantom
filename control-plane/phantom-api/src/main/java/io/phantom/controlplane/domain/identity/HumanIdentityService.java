@@ -181,6 +181,12 @@ public class HumanIdentityService {
         return roleRepository.findAll();
     }
 
+    @Transactional
+    public List<RbacAuditEvent> listRbacAuditEvents(Authentication authentication, UUID tenantId) {
+        authorizeTenantAction(authentication, tenantId, "audit.read", "rbac:audit-events");
+        return auditRepository.findTop100ByTenantIdOrderByCreatedAtDesc(tenantId);
+    }
+
     private void recordAudit(
             UUID tenantId,
             UUID actorUserId,

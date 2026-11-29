@@ -74,6 +74,11 @@ public class RbacAuditEvent {
     }
 
     public UUID getId() { return id; }
+    public UUID getTenantId() { return tenantId; }
+    public UUID getActorUserId() { return actorUserId; }
     public String getAction() { return action; }
+    public String getTargetResource() { return targetResource; }
     public String getOutcome() { return outcome; }
+    public Map<String, String> getDetails() { return details; }
+    public Instant getCreatedAt() { return createdAt; }
 }
