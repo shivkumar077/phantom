@@ -25,13 +25,13 @@ jobs:
           java-version: '21'
           cache: maven
       - name: Test Checkout Helper
-        run: ./mvnw -B -f execution/checkout-helper/pom.xml test
+        run: bash ./mvnw -B -f execution/checkout-helper/pom.xml test
       - name: Test Runner Manager
-        run: ./mvnw -B -f execution/runner-manager/pom.xml test
+        run: bash ./mvnw -B -f execution/runner-manager/pom.xml test
       - name: Test Java Connector (11 modules)
-        run: ./mvnw -B -f execution/connector/pom.xml test
+        run: bash ./mvnw -B -f execution/connector/pom.xml test
       - name: Test & Package Control Plane
-        run: ./mvnw -B -f control-plane/phantom-api/pom.xml test package
+        run: bash ./mvnw -B -f control-plane/phantom-api/pom.xml test package
       - name: Upload Maven Surefire Reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -54,7 +54,7 @@ jobs:
           java-version: '21'
           cache: maven
       - name: Run PostgreSQL Testcontainers Integration Suite
-        run: ./mvnw -B -f control-plane/phantom-api/pom.xml test -Dtest="*Postgres*IntegrationTest" -DfailIfNoTests=true
+        run: bash ./mvnw -B -f control-plane/phantom-api/pom.xml test -Dtest="*Postgres*IntegrationTest" -DfailIfNoTests=true
       - name: Upload PostgreSQL Integration Reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -143,19 +143,19 @@ jobs:
                         drop: ["ALL"]
                     resources:
                       requests:
-                        cpu: "50m"
-                        memory: "32Mi"
-                      limits:
                         cpu: "100m"
-                        memory: "64Mi"
+                        memory: "128Mi"
+                      limits:
+                        cpu: "250m"
+                        memory: "256Mi"
           EOF
           kubectl -n phantom-execution wait --for=condition=complete job/phantom-ci-isolation-check --timeout=90s
           kubectl -n phantom-execution delete job phantom-ci-isolation-check
 
   playwright-e2e:
-    name: Browser E2E (Playwright + Compose Staging)
+    name: Browser E2E (Playwright Demo Smoke & Fail-Closed OIDC)
     runs-on: ubuntu-latest
-    needs: [backend-unit-and-build, frontend-validation]
+    needs: [frontend-validation]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -163,14 +163,11 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - name: Start Postgres + Mock OIDC + Control Plane
-        run: |
-          cp .env.integration.example .env.integration
-          docker compose --env-file .env.integration -f docker-compose.integration.yml up -d postgres oidc-provider
-      - name: Install Playwright & Run Browser Tests
+      - name: Build Frontend, Install Playwright & Run Browser Smoke Tests
         working-directory: frontend
         run: |
           npm ci
+          npm run build
           npx playwright install --with-deps chromium
           npm run test:e2e
       - name: Upload Playwright Screenshots & Report

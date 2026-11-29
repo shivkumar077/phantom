@@ -36,4 +36,4 @@ jobs:
           PHANTOM_GITHUB_APP_ID: ${{ secrets.PHANTOM_GITHUB_APP_ID }}
           PHANTOM_GITHUB_WEBHOOK_SECRET: ${{ secrets.PHANTOM_GITHUB_WEBHOOK_SECRET }}
           PHANTOM_GITHUB_PRIVATE_KEY: ${{ secrets.PHANTOM_GITHUB_PRIVATE_KEY }}
-        run: ./mvnw -B -f control-plane/phantom-api/pom.xml test -Dtest="*GitHub*Test"
+        run: bash ./mvnw -B -f control-plane/phantom-api/pom.xml test -Dtest="*GitHub*Test"
