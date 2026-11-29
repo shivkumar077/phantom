@@ -16,4 +16,16 @@ public interface ControlPlaneClient {
     ObservationIngestionContracts.IngestObservationsBatchResponse ingestObservations(
             ObservationIngestionContracts.IngestObservationsBatchRequest request
     );
+
+    default ExperimentExecutionContracts.ReportExperimentLifecycleResponse reportExperimentLifecycle(
+            ExperimentExecutionContracts.ReportExperimentLifecycleRequest request
+    ) {
+        throw new UnsupportedOperationException("Experiment lifecycle reporting is not configured");
+    }
+
+    default ExperimentExecutionContracts.ReportExperimentResultResponse reportExperimentResult(
+            ExperimentExecutionContracts.ReportExperimentResultRequest request
+    ) {
+        throw new UnsupportedOperationException("Experiment result reporting is not configured");
+    }
 }

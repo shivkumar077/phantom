@@ -79,17 +79,6 @@ public class SecurityConfiguration {
     }
 
     @Bean
-    @Order(5)
-    SecurityFilterChain fallbackDenyFilterChain(HttpSecurity http) throws Exception {
-        return http
-                .securityMatcher("/api/v1/**")
-                .csrf(AbstractHttpConfigurer::disable)
-                .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(auth -> auth.anyRequest().denyAll())
-                .build();
-    }
-
-    @Bean
     @Order(4)
     SecurityFilterChain digitalTwinHybridFilterChain(HttpSecurity http) throws Exception {
         return http

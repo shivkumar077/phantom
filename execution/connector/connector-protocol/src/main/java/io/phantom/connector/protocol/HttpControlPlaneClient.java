@@ -76,6 +76,28 @@ public final class HttpControlPlaneClient implements ControlPlaneClient {
         );
     }
 
+    @Override
+    public ExperimentExecutionContracts.ReportExperimentLifecycleResponse reportExperimentLifecycle(
+            ExperimentExecutionContracts.ReportExperimentLifecycleRequest request
+    ) {
+        return postWithRetry(
+                "/pcp/v1/experiments/events",
+                request,
+                ExperimentExecutionContracts.ReportExperimentLifecycleResponse.class
+        );
+    }
+
+    @Override
+    public ExperimentExecutionContracts.ReportExperimentResultResponse reportExperimentResult(
+            ExperimentExecutionContracts.ReportExperimentResultRequest request
+    ) {
+        return postWithRetry(
+                "/pcp/v1/experiments/results",
+                request,
+                ExperimentExecutionContracts.ReportExperimentResultResponse.class
+        );
+    }
+
     private <T> T postWithRetry(String path, Object payload, Class<T> responseType) {
         URI targetUri = baseUri.resolve(path);
         String body = serialize(payload);
