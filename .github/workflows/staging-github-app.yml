@@ -30,6 +30,9 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+      - name: Install Connector Artifacts for Control Plane Tests
+        if: steps.creds.outputs.configured == 'true'
+        run: bash ./mvnw -B -f execution/connector/pom.xml install -DskipTests -pl connector-security,connector-protocol,connector-manifest -am
       - name: Run GitHub App Staging Tests
         if: steps.creds.outputs.configured == 'true'
         env:

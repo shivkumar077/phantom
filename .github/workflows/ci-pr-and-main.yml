@@ -29,9 +29,12 @@ jobs:
       - name: Test Runner Manager
         run: bash ./mvnw -B -f execution/runner-manager/pom.xml test
       - name: Test Java Connector (11 modules)
-        run: bash ./mvnw -B -f execution/connector/pom.xml test
+        run: bash ./mvnw -B -f execution/connector/pom.xml install
       - name: Test & Package Control Plane
         run: bash ./mvnw -B -f control-plane/phantom-api/pom.xml test package
+      - name: Print Failed Surefire Reports
+        if: failure()
+        run: grep -rnE "FAILURE|ERROR" control-plane/phantom-api/target/surefire-reports/*.txt execution/**/target/surefire-reports/*.txt || true
       - name: Upload Maven Surefire Reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -53,8 +56,13 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+      - name: Install Connector Artifacts for Control Plane Tests
+        run: bash ./mvnw -B -f execution/connector/pom.xml install -DskipTests -pl connector-security,connector-protocol,connector-manifest -am
       - name: Run PostgreSQL Testcontainers Integration Suite
         run: bash ./mvnw -B -f control-plane/phantom-api/pom.xml test -Dtest="*Postgres*IntegrationTest" -DfailIfNoTests=true
+      - name: Print Failed Surefire Reports
+        if: failure()
+        run: grep -rnE "FAILURE|ERROR" control-plane/phantom-api/target/surefire-reports/*.txt || true
       - name: Upload PostgreSQL Integration Reports
         if: always()
         uses: actions/upload-artifact@v4
