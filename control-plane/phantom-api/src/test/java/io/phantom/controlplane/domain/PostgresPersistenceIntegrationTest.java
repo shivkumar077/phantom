@@ -16,6 +16,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -95,7 +96,8 @@ class PostgresPersistenceIntegrationTest {
         // Duplicate tenant slug at DB level
         assertThatThrownBy(() -> jdbcTemplate.update(
                 "INSERT INTO tenants (id, name, slug, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
-                UUID.randomUUID(), "Duplicate", "tenant-one", "ACTIVE", Instant.now(), Instant.now()
+                UUID.randomUUID(), "Duplicate", "tenant-one", "ACTIVE",
+                Timestamp.from(Instant.now()), Timestamp.from(Instant.now())
         )).isInstanceOf(DataIntegrityViolationException.class);
 
         // Same project slug allowed in different tenants, rejected within same tenant
@@ -106,7 +108,8 @@ class PostgresPersistenceIntegrationTest {
 
         assertThatThrownBy(() -> jdbcTemplate.update(
                 "INSERT INTO projects (id, tenant_id, name, slug, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
-                UUID.randomUUID(), tenantA.getId(), "Checkout Dup", "checkout", Instant.now(), Instant.now()
+                UUID.randomUUID(), tenantA.getId(), "Checkout Dup", "checkout",
+                Timestamp.from(Instant.now()), Timestamp.from(Instant.now())
         )).isInstanceOf(DataIntegrityViolationException.class);
     }
 
@@ -128,8 +131,8 @@ class PostgresPersistenceIntegrationTest {
                 "cross-tenant-env",
                 "STAGING",
                 "ACTIVE",
-                Instant.now(),
-                Instant.now()
+                Timestamp.from(Instant.now()),
+                Timestamp.from(Instant.now())
         )).isInstanceOf(DataIntegrityViolationException.class);
     }
 }

@@ -9,10 +9,12 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.PostUpdate;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreRemove;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -111,6 +113,9 @@ public class TopologySnapshot {
         this.relationshipCount = relationshipCount;
     }
 
+    @Transient
+    private boolean finalizingInProgress;
+
     @PrePersist
     void onCreate() {
         if (this.createdAt == null) {
@@ -119,12 +124,24 @@ public class TopologySnapshot {
     }
 
     @PreUpdate
+    void guardUpdateAfterFinalization() {
+        if (this.snapshotStatus == SnapshotStatus.FINALIZED && this.finalizedAt != null && !this.finalizingInProgress) {
+            throw new IllegalStateException(
+                    "Snapshot " + id + " is FINALIZED and immutable");
+        }
+    }
+
     @PreRemove
     void preventMutationAfterFinalization() {
         if (this.snapshotStatus == SnapshotStatus.FINALIZED && this.finalizedAt != null) {
             throw new IllegalStateException(
                     "Snapshot " + id + " is FINALIZED and immutable");
         }
+    }
+
+    @PostUpdate
+    void clearFinalizingFlag() {
+        this.finalizingInProgress = false;
     }
 
     /**
@@ -134,6 +151,7 @@ public class TopologySnapshot {
         if (this.snapshotStatus == SnapshotStatus.FINALIZED) {
             throw new IllegalStateException("Snapshot " + id + " is already FINALIZED");
         }
+        this.finalizingInProgress = true;
         this.snapshotStatus = SnapshotStatus.FINALIZED;
         this.finalizedAt = Instant.now();
     }
